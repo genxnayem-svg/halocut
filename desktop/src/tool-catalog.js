@@ -11,6 +11,7 @@
     { id: 'halocut', name: 'HaloCut' },
     { id: 'prtools', name: 'Premiere tools' },
     { id: 'prcommands', name: 'Premiere commands' },
+    { id: 'menus', name: 'Menu commands' },
     { id: 'appcommands', name: 'App shortcuts' },
     { id: 'effects', name: 'Video effects' },
     { id: 'audio', name: 'Audio effects' },
@@ -83,11 +84,35 @@
     return mods.concat([k]).join('+');
   }
 
+  // A command from the app's own menu bar, chosen by its place in the menus (["Edit", "Remove Attributes…"]).
+  // It follows the app: whatever a new Premiere adds to its menus is here without HaloCut knowing its name.
+  const menuId = (app, path) => `custom.${app}.menu:${path.join(' > ')}`;
+  const menuName = (t) => String(t).replace(/\s*(…|\.\.\.)$/, '').trim();
+  function menuItem(app, m) {
+    const path = (m.path || []).map(String), label = menuName(path[path.length - 1]);
+    const where = path.slice(0, -1).map(menuName).join(' › '), hint = m.keys ? `${where} · ${keysLabel(m.keys)}` : where;
+    return { id: menuId(app, path), label, hint, group: 'menus', icon: 'list',
+      def: { label, hint, icon: 'list', kind: 'menu', app, path } };
+  }
+  // The menus worth offering: real commands, without the Window menu's list of open documents and the like
+  function menuItems(app, menus) {
+    const out = [], seen = {};
+    for (const m of menus || []) {
+      if (!m || !Array.isArray(m.path) || m.path.length < 2 || m.path.length > 5 || !menuName(m.path[m.path.length - 1])) continue;
+      // the Window menu also lists your open sequences and projects under its panels: those are not commands
+      if (/^window$/i.test(m.path[0]) && m.path.length > 2 && !/^(workspaces|extensions|uxp plugins)$/i.test(m.path[1])) continue;
+      const it = menuItem(app, m);
+      if (seen[it.id]) continue;
+      seen[it.id] = 1; out.push(it);
+    }
+    return out;
+  }
+
   const GROUP_OF = { 'fx:': 'effects', 'afx:': 'audio', 'tr:': 'transitions', 'cut:': 'transitions', 'grade:': 'looks', 'motion:': 'looks', 'cmd:': 'halocut', 'tool:': 'halocut' };
   const ICON_OF = { effects: 'fx', audio: 'sliders', transitions: 'transition', looks: 'palette', halocut: 'dot' };
 
   // src: { tools (HaloCut's catalog), app: 'PPRO'|'AEFT'|added app id, cores: { command, toolbar, grade, motion, trans } | null,
-  //       effects, fps, pack: an added app's shortcuts [[name, keys, icon]] }
+  //       effects, fps, pack: an added app's shortcuts [[name, keys, icon]], menus: the app's menu bar [{ path, keys }] }
   function build(src) {
     const out = [], seen = {}, builtIn = {};
     const push = (it) => { if (!seen[it.id]) { seen[it.id] = 1; out.push(it); } };
@@ -99,11 +124,12 @@
     }
     // an app added in Settings: its default shortcuts, when HaloCut knows them ([name, keys, icon])
     (src.pack || []).forEach(([name, keys, icon]) => push(keysItem(src.app, name, keys, 'appcommands', icon)));
-    if (src.app !== 'PPRO') return out;
+    const menus = menuItems(src.app, src.menus); // after everything else, so HaloCut's own tools come first in a search
+    if (src.app !== 'PPRO') { menus.forEach(push); return out; }
     PR_TOOLS.forEach(([name, keys, icon]) => push(keysItem('PPRO', name, keys, 'prtools', icon)));
     PR_COMMANDS.forEach(([name, keys, icon]) => push(keysItem('PPRO', name, keys, 'prcommands', icon)));
     const K = src.cores;
-    if (!K) return out;
+    if (!K) { menus.forEach(push); return out; }
     const items = K.command.build({ effects: src.effects || {}, toolbar: K.toolbar, grade: K.grade, motion: K.motion, trans: K.trans, combos: [] });
     const byId = (id) => items.find((i) => i.id === id);
     const ctx = { grade: K.grade, motion: K.motion, trans: K.trans, fps: src.fps || 25, byId };
@@ -119,6 +145,7 @@
       push({ id: `custom.PPRO.${it.id}`, label: it.name, hint: it.hint || '', group, icon,
         def: { label: it.name, hint: it.hint || '', icon, kind: 'bridge', app: 'PPRO', tool: s.tool, args: s.args || {} } });
     }
+    menus.forEach(push);
     return out;
   }
 
@@ -211,6 +238,6 @@
     return out;
   }
 
-  return { GROUPS, PR_TOOLS, PR_COMMANDS, COLORS, MAX_TOOLS, MAX_SEGMENTS, build, search, keysItem, keysLabel, keysFromRecord, cleanKeys,
+  return { GROUPS, PR_TOOLS, PR_COMMANDS, COLORS, MAX_TOOLS, MAX_SEGMENTS, build, search, keysItem, menuItem, menuItems, keysLabel, keysFromRecord, cleanKeys,
     addTool, removeTool, moveTool, setMain, addSegment, removeSegment, moveSegment, renameSegment, recolorSegment, prune };
 });

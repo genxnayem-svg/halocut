@@ -1,7 +1,7 @@
 // One Tool wheel layout as a file, to give to another editor or move to another Mac. The file holds the layout and
 // the tools you added that it uses (shortcuts, effects, macros, looks). Loading it adds a new layout; nothing is replaced.
 // © 2026 Imtayz Nayem
-const KINDS = { keys: 1, bridge: 1, macro: 1 };
+const KINDS = { keys: 1, bridge: 1, macro: 1, menu: 1 };
 const copy = (x) => JSON.parse(JSON.stringify(x));
 const idsOf = (layout) => [...new Set(layout.segments.flatMap((s) => [s.main].concat(s.tools)))];
 
@@ -16,6 +16,7 @@ function cleanDef(d, app) {
   if (d.app && d.app !== app) return null;
   if (d.kind === 'keys' && typeof d.keys !== 'string') return null;
   if (d.kind === 'bridge' && !/^(pr|ae)\.[\w.]+$/.test(d.tool || '')) return null;
+  if (d.kind === 'menu' && !(Array.isArray(d.path) && d.path.length >= 2 && d.path.length <= 5 && d.path.every((x) => typeof x === 'string' && x && x.length < 120))) return null;
   if (d.kind === 'macro') {
     if (!Array.isArray(d.steps) || d.steps.length < 2 || d.steps.length > 8) return null;
     if (d.steps.some((s) => !s || typeof s.id !== 'string' || (s.def && (s.def.kind === 'macro' || !cleanDef(s.def, app))))) return null;

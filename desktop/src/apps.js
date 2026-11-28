@@ -127,6 +127,19 @@ class AppsHelper {
     return url;
   }
 
+  // Every command in an open app's menu bar: [{ path: ['Edit', 'Undo'], enabled, keys }], or null when it can't be read
+  async menus(pid) {
+    const r = await this.request('menus', { pid }, 12000);
+    return r && Array.isArray(r.items) && r.items.length ? r.items : null;
+  }
+
+  // Chooses a menu command by its path, as if clicked. → { ok, msg }
+  async chooseMenu(pid, path) {
+    const r = await this.request('menu', { pid, path }, 6000);
+    if (!r) return { ok: false, msg: 'no answer from the menu helper' };
+    return r.ok ? { ok: true } : { ok: false, msg: r.error || 'it could not be chosen' };
+  }
+
   // Open apps, straight from the helper (most recently used first)
   async running() {
     const r = await this.request('list');

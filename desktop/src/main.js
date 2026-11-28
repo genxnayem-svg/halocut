@@ -325,11 +325,12 @@ async function runTool(toolId, appId, fromWheel = false) {
 
   // A macro: its steps one after another, stopping at the first that fails (src/macros.js)
   if (t.kind === 'macro') {
-    if (fromWheel && (t.steps || []).some((st) => (st.def || tools[st.id] || {}).kind === 'keys')) { closeWheel(); fromWheel = false; }
+    if (fromWheel && (t.steps || []).some((st) => /^(keys|menu)$/.test((st.def || tools[st.id] || {}).kind))) { closeWheel(); fromWheel = false; }
     const r = await Macros.run(t, async (st) => {
       const d = st.def || toolDef(st.id);
       if (!d) return { ok: false, msg: 'that tool is gone' };
       if (d.kind === 'keys') { await wait(40); sendKeys(d.keys); return { ok: true }; }
+      if (d.kind === 'menu') return runMenu(d, appId);
       return bridge.run(d.app || appId, d.tool || st.id, d.args || {}, d.label);
     }, wait);
     return finish(r);
@@ -341,6 +342,13 @@ async function runTool(toolId, appId, fromWheel = false) {
     await new Promise((r) => setTimeout(r, 40));
     try { sendKeys(t.keys); return { ok: true, msg: t.label }; }
     catch (e) { return { ok: false, msg: e.message }; }
+  }
+
+  // A command from the app's menu bar: the wheel gets out of the way first, since it may open a dialog
+  if (t.kind === 'menu') {
+    if (fromWheel) closeWheel();
+    await wait(60);
+    return runMenu(t, appId);
   }
 
   const target = t.app || appId;
@@ -419,6 +427,36 @@ function commandCores() {
   const load = (f) => require(path.join(dir, f));
   return { command: load('command-core.js'), toolbar: load('toolbar-core.js'), grade: load('grade-core.js'), motion: load('motion-core.js'), trans: load('trans-core.js') };
 }
+// ---- the app's own menu bar: every command it has, kept from the last time it was read (macOS)
+const MENUS_CACHE = (appId) => path.join(app.getPath('userData'), `menus-${String(appId).replace(/[^\w.-]/g, '_')}.json`);
+const menuBundle = (appId) => (appId === 'PPRO' ? /premiere ?pro/i : appId === 'AEFT' ? /aftereffects|after effects/i : null);
+// The open app that appId stands for, as the helper lists it ({ pid, … }), or null
+async function runningApp(appId) {
+  if (!apps || !IS_MAC) return null;
+  const r = await apps.running();
+  if (!r) return null;
+  const rx = menuBundle(appId), added = (config.data.apps || []).find((a) => a.id === appId);
+  return r.apps.find((a) => (rx ? rx.test(a.bundleId) || rx.test(a.name) : added && a.bundleId === added.bundleId)) || null;
+}
+async function appMenus(appId, ask) {
+  let menus = null;
+  try { menus = JSON.parse(fs.readFileSync(MENUS_CACHE(appId), 'utf8')); } catch { /* not read yet */ }
+  if (ask) {
+    const a = await runningApp(appId);
+    const live = a && await apps.menus(a.pid);
+    if (live) { menus = live.map((m) => ({ path: m.path, keys: m.keys || '' })); try { fs.writeFileSync(MENUS_CACHE(appId), JSON.stringify(menus)); } catch { /* keep going */ } }
+  }
+  return menus || [];
+}
+// Chooses a menu command in the app (def: { app, path }). The app has to be open; HaloCut needs Accessibility.
+async function runMenu(def, appId) {
+  if (!IS_MAC) return { ok: false, msg: 'Menu commands work on a Mac only for now' };
+  const a = await runningApp(def.app || appId);
+  if (!a) return { ok: false, msg: 'that app is not open' };
+  const r = await apps.chooseMenu(a.pid, def.path || []);
+  return r.ok ? { ok: true, msg: def.label } : r;
+}
+
 // ask: false = only what is remembered (instant), for Quick search; true also asks Premiere for its current list
 async function toolCatalog(appId, ask = true) {
   let effects = null, fps = 25, live = false, cores = null, note = '';
@@ -434,9 +472,10 @@ async function toolCatalog(appId, ask = true) {
     if (!effects) note = 'Open Premiere Pro (with HaloCut installed in it) to list every effect and transition it has.';
     else if (!live) note = 'Effects as Premiere Pro listed them last time. Open Premiere to refresh the list.';
   }
+  const menus = await appMenus(appId, ask);
   const added = (config.data.apps || []).find((a) => a.id === appId);
-  if (added) return { items: TC.build({ tools, app: appId, pack: AppWheels.commandsFor(added.bundleId) }), groups: TC.GROUPS, note: '', live: false };
-  return { items: TC.build({ tools, app: appId, cores, effects, fps }), groups: TC.GROUPS, note, live };
+  if (added) return { items: TC.build({ tools, app: appId, pack: AppWheels.commandsFor(added.bundleId), menus }), groups: TC.GROUPS, note: '', live: false };
+  return { items: TC.build({ tools, app: appId, cores, effects, fps, menus }), groups: TC.GROUPS, note, live };
 }
 
 // ---------------------------------------------------------------- theme for the panels
@@ -493,7 +532,8 @@ async function searchItems(appId) {
     return (searchCache[appId] = { items: c.items, byId, note: c.note, at: Date.now() });
   };
   const have = searchCache[appId] || keep(await toolCatalog(appId, false));
-  if (Date.now() - have.at > 10 * 60 * 1000 || (appId === 'PPRO' && !have.asked && bridge.isConnected('PPRO'))) {
+  // once after HaloCut starts (the app's menus, and Premiere's effects when it is connected), then every 10 minutes
+  if (Date.now() - have.at > 10 * 60 * 1000 || (!have.asked && (appId !== 'PPRO' || bridge.isConnected('PPRO') || !have.items.some((i) => i.group === 'menus')))) {
     have.asked = true;
     toolCatalog(appId, true).then((c) => { keep(c).asked = true; }).catch(() => { /* try again next time */ });
   }
@@ -535,6 +575,7 @@ async function runSearchPick({ id, query }) {
   let r;
   try {
     if (def.kind === 'keys') { await wait(80); sendKeys(def.keys); r = { ok: true, msg: it.label }; }
+    else if (def.kind === 'menu') { await wait(80); r = await runMenu(def, appId); }
     else r = await bridge.run(def.app || appId, def.tool || it.id, def.args || {}, def.label || it.label, 20000);
   } catch (e) { r = { ok: false, msg: e.message }; }
   if (!r.ok) openSearch(appId, { error: `${it.label}: ${r.msg}`, query });

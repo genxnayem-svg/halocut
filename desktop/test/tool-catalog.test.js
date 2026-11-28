@@ -112,4 +112,30 @@ c1.update({ layouts: { ...c1.data.layouts, PPRO: L }, customTools: customs });
 const c2 = new Config(dir);
 assert.deepStrictEqual(c2.data.customTools, customs); assert.ok(c2.data.layouts.PPRO.segments[0].tools.includes('custom.PPRO.key:c'));
 fs.rmSync(dir, { recursive: true });
+// commands from the app's own menu bar: found by name or by menu, chosen by their path
+{
+  const menus = [
+    { path: ['Edit', 'Remove Attributes...'], enabled: true, keys: '' },
+    { path: ['Edit', 'Paste Attributes...'], enabled: false, keys: 'alt+mod+v' },
+    { path: ['Clip', 'Video Options', 'Frame Hold Options…'], keys: '' },
+    { path: ['Window', 'Workspaces', 'Editing'], keys: 'alt+shift+5' },
+    { path: ['Window', 'Timelines', 'My secret sequence'], keys: '' }, // an open sequence, not a command
+    { path: ['Window', 'Effects'], keys: 'shift+7' },
+    { path: ['Edit'], keys: '' }, { path: ['Edit', ''], keys: '' }, null,
+    { path: ['Edit', 'Remove Attributes...'], keys: '' }, // twice
+  ];
+  const items = T.build({ tools: {}, app: 'PPRO', cores: null, menus });
+  const m = items.filter((i) => i.group === 'menus');
+  assert.deepStrictEqual(m.map((i) => i.label), ['Remove Attributes', 'Paste Attributes', 'Frame Hold Options', 'Editing', 'Effects']);
+  const ra = T.search(items, 'remove attr')[0];
+  assert.strictEqual(ra.id, 'custom.PPRO.menu:Edit > Remove Attributes...');
+  assert.deepStrictEqual(ra.def, { label: 'Remove Attributes', hint: 'Edit', icon: 'list', kind: 'menu', app: 'PPRO', path: ['Edit', 'Remove Attributes...'] });
+  assert.strictEqual(T.search(items, 'video options hold')[0].label, 'Frame Hold Options', 'found by the menu it is in');
+  assert.strictEqual(m[1].hint, 'Edit · ⌥⌘V');
+  assert.ok(T.GROUPS.some((g) => g.id === 'menus'));
+  // an added app gets its menus too; with none read yet, nothing is added
+  assert.strictEqual(T.build({ tools: {}, app: 'app.x', menus }).filter((i) => i.group === 'menus').length, 5);
+  assert.strictEqual(T.build({ tools: {}, app: 'PPRO', cores: null }).filter((i) => i.group === 'menus').length, 0);
+}
+
 console.log('tool catalog ok · layout edits, shortcuts and saved tools');

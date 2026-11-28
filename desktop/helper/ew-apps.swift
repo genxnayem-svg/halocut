@@ -5,8 +5,10 @@
 // stdin  (JSON lines): {"id":1,"cmd":"list"}  {"id":2,"cmd":"icon","path":"/Applications/X.app"}
 //                      {"id":3,"cmd":"activate","pid":123}  {"id":4,"cmd":"raise","pid":123,"index":0}
 //                      {"id":5,"cmd":"installed"}  {"id":6,"cmd":"launch","path":"/Applications/X.app"}
+//                      {"id":7,"cmd":"menus","pid":123}  {"id":8,"cmd":"menu","pid":123,"path":["Edit","Remove Attributes…"]}
 // stdout (JSON lines): {"id":1,"apps":[{"pid":..,"name":..,"bundleId":..,"path":..,"front":B,"windows":[{"title":..,"minimized":B}]}]}
 //                      {"id":2,"png":"<base64>"}  {"id":3,"ok":true}
+//                      {"id":7,"items":[{"path":["Edit","Undo"],"enabled":B,"keys":"mod+z"}]}  {"id":8,"ok":B,"error":".."}
 import Cocoa
 import ApplicationServices
 
@@ -134,6 +136,83 @@ func raise(_ pid: pid_t, _ index: Int) -> Bool {
   return true
 }
 
+// ---- an app's menu bar: every command it has, and choosing one by its path (needs Accessibility)
+
+func menuTitle(_ el: AXUIElement) -> String {
+  let t: String = attr(el, kAXTitleAttribute) ?? ""
+  return t.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+// "Remove Attributes…" and "Remove Attributes..." are the same command
+func plain(_ s: String) -> String {
+  var t = s.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+  while t.hasSuffix("…") || t.hasSuffix(".") { t = String(t.dropLast()) }
+  return t.trimmingCharacters(in: .whitespaces)
+}
+
+// The shortcut a menu item shows, as HaloCut writes keys ("shift+mod+k"), or "" when it has none
+func menuKeys(_ el: AXUIElement) -> String {
+  guard let ch: String = attr(el, kAXMenuItemCmdCharAttribute), !ch.isEmpty, ch.unicodeScalars.allSatisfy({ $0.value > 32 && $0.value < 127 }) else { return "" }
+  let m = (attr(el, kAXMenuItemCmdModifiersAttribute) as NSNumber?)?.intValue ?? 0
+  var parts: [String] = []
+  if m & 4 != 0 { parts.append("ctrl") }
+  if m & 2 != 0 { parts.append("alt") }
+  if m & 1 != 0 { parts.append("shift") }
+  if m & 8 == 0 { parts.append("mod") }
+  return (parts + [ch.lowercased()]).joined(separator: "+")
+}
+
+func menuChildren(_ el: AXUIElement) -> [AXUIElement] {
+  let kids: [AXUIElement] = attr(el, kAXChildrenAttribute) ?? []
+  // a menu bar item or a menu item with a submenu holds one AXMenu, whose children are the items
+  if kids.count == 1, (attr(kids[0], kAXRoleAttribute) as String?) == (kAXMenuRole as String) {
+    return attr(kids[0], kAXChildrenAttribute) ?? []
+  }
+  return kids
+}
+
+func menus(of pid: pid_t) -> [[String: Any]] {
+  let app = AXUIElementCreateApplication(pid)
+  AXUIElementSetMessagingTimeout(app, 2.0)
+  guard let bar: AXUIElement = attr(app, kAXMenuBarAttribute) else { return [] }
+  var out: [[String: Any]] = []
+  func walk(_ el: AXUIElement, _ path: [String], _ depth: Int) {
+    for item in menuChildren(el) {
+      let title = menuTitle(item)
+      if title.isEmpty || out.count >= 4000 { continue } // separators have no title
+      let kids = menuChildren(item)
+      if kids.isEmpty {
+        let enabled: Bool = attr(item, kAXEnabledAttribute) ?? true
+        out.append(["path": path + [title], "enabled": enabled, "keys": menuKeys(item)])
+      } else if depth < 4 && title.range(of: "Recent", options: .caseInsensitive) == nil {
+        walk(item, path + [title], depth + 1) // "Open Recent" is your files, not commands
+      }
+    }
+  }
+  let tops: [AXUIElement] = attr(bar, kAXChildrenAttribute) ?? []
+  for (i, top) in tops.enumerated() where i > 0 { // 0 is the Apple menu
+    let title = menuTitle(top)
+    if !title.isEmpty { walk(top, [title], 1) }
+  }
+  return out
+}
+
+func chooseMenu(_ pid: pid_t, _ path: [String]) -> [String: Any] {
+  if !AXIsProcessTrusted() { return ["ok": false, "error": "HaloCut needs Accessibility to choose menu commands"] }
+  let app = AXUIElementCreateApplication(pid)
+  AXUIElementSetMessagingTimeout(app, 2.0)
+  guard var el: AXUIElement = attr(app, kAXMenuBarAttribute) else { return ["ok": false, "error": "No menu bar"] }
+  for (i, name) in path.enumerated() {
+    let kids = i == 0 ? (attr(el, kAXChildrenAttribute) ?? []) as [AXUIElement] : menuChildren(el)
+    guard let next = kids.first(where: { plain(menuTitle($0)) == plain(name) }) else { return ["ok": false, "error": "\(name) is not in the menu"] }
+    el = next
+  }
+  let enabled: Bool = attr(el, kAXEnabledAttribute) ?? true
+  if !enabled { return ["ok": false, "error": "greyed out right now"] }
+  let r = AXUIElementPerformAction(el, kAXPressAction as CFString)
+  return r == .success ? ["ok": true] : ["ok": false, "error": "The app did not take it (\(r.rawValue))"]
+}
+
 func handle(_ line: String) {
   guard let data = line.data(using: .utf8),
         let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -149,6 +228,11 @@ func handle(_ line: String) {
   case "activate": bringToFront(pid); reply(["id": id, "ok": true])
   case "raise": reply(["id": id, "ok": raise(pid, (obj["index"] as? NSNumber)?.intValue ?? 0)])
   case "installed": reply(["id": id, "apps": installed()])
+  case "menus": reply(["id": id, "items": menus(of: pid), "trusted": AXIsProcessTrusted()])
+  case "menu":
+    var r = chooseMenu(pid, obj["path"] as? [String] ?? [])
+    r["id"] = id
+    reply(r)
   case "launch":
     // a pinned app that isn't open yet
     let conf = NSWorkspace.OpenConfiguration()

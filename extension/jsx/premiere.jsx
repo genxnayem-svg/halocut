@@ -2133,6 +2133,14 @@
     return root.createBin(name);
   }
 
+  // args: { file } a video or sound HaloCut downloaded (Quick search, a pasted link): into the "HaloCut Downloads" bin
+  T["pr.importDownload"] = function (a) {
+    if (!a || !a.file || !new File(a.file).exists) return EW.fail("The downloaded file is gone");
+    var bin = childBin("HaloCut Downloads");
+    if (!app.project.importFiles([a.file], true, bin, false)) return EW.fail("Premiere could not import it");
+    return EW.ok("In the HaloCut Downloads bin");
+  };
+
   T["pr.guidesInfo"] = function () {
     var s = seq(), g = guideItems(s), showing = false;
     for (var i = 0; i < g.length; i++) if (!g[i].disabled) showing = true;

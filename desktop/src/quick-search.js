@@ -12,11 +12,11 @@
     { id: 'transitions', name: 'Transitions', groups: ['transitions'] },
     { id: 'audio', name: 'Audio', groups: ['audio'] },
     { id: 'looks', name: 'Looks', groups: ['looks'] },
-    { id: 'premiere', name: 'Premiere', groups: ['prtools', 'prcommands'] },
+    { id: 'premiere', name: 'Premiere', groups: ['prtools', 'prcommands', 'menus'] },
     { id: 'halocut', name: 'HaloCut', groups: ['halocut', 'keys'] },
   ];
   const GROUP_TAG = { effects: 'Effect', audio: 'Audio effect', transitions: 'Transition', looks: 'Look', prtools: 'Premiere tool',
-    prcommands: 'Premiere', halocut: 'HaloCut', keys: 'Shortcut' };
+    prcommands: 'Premiere', menus: 'Menu', halocut: 'HaloCut', keys: 'Shortcut', download: 'Download' };
   const MAX_RECENT = 12;
   const DEFAULT_TRIGGER = { kind: 'key', name: 'Space', mods: ['alt'], delayMs: 0 };
 
@@ -74,5 +74,34 @@
   // The bits of a catalog item the window needs (what runs stays in the app). def: what it runs, when it isn't on the item.
   const slim = (it, def) => ({ id: it.id, label: it.label, hint: it.hint || '', group: groupOf(it, def || it.def), icon: it.icon, tint: it.tint });
 
-  return { TABS, GROUP_TAG, MAX_RECENT, DEFAULT_TRIGGER, tabsFor, rank, addRecent, place, slim, groupOf };
+  // ---- a link instead of a name: Quick search offers to download it (src/downloader.js does the work)
+  // The link in what was typed, or '' ("https://youtu.be/x", "www.instagram.com/reel/x", with or without spaces round it)
+  function linkOf(text) {
+    const t = String(text || '').trim();
+    if (!t || /\s/.test(t)) return '';
+    const u = /^https?:\/\//i.test(t) ? t : /^(www\.|m\.)?[a-z0-9-]+(\.[a-z0-9-]+)+\/\S+/i.test(t) ? `https://${t}` : '';
+    try { const p = new URL(u); return /^https?:$/.test(p.protocol) && p.hostname.includes('.') ? p.href : ''; } catch { return ''; }
+  }
+  const SITES = [[/(^|\.)youtube\.com$|(^|\.)youtu\.be$/, 'YouTube'], [/(^|\.)instagram\.com$/, 'Instagram'], [/(^|\.)tiktok\.com$/, 'TikTok'],
+    [/(^|\.)facebook\.com$|(^|\.)fb\.watch$/, 'Facebook'], [/(^|\.)vimeo\.com$/, 'Vimeo'], [/(^|\.)(twitter|x)\.com$/, 'X']];
+  function siteOf(link) {
+    let host = '';
+    try { host = new URL(link).hostname.toLowerCase(); } catch { return ''; }
+    const hit = SITES.find(([rx]) => rx.test(host));
+    return hit ? hit[1] : host.replace(/^www\./, '');
+  }
+  // Spotify's music is copy-protected: nothing downloads it, so say so instead of failing later
+  const blocked = (link) => (/(^|\.)spotify\.com$/i.test((() => { try { return new URL(link).hostname; } catch { return ''; } })())
+    ? "Spotify's music is copy-protected and can't be downloaded" : '');
+
+  // The two things Quick search offers for a link
+  function choices(link) {
+    const site = siteOf(link);
+    return [
+      { id: 'dl:video', label: 'Download video', hint: `${site} · MP4`, group: 'download', icon: 'save' },
+      { id: 'dl:audio', label: 'Download MP3', hint: `${site} · sound only`, group: 'download', icon: 'gain' },
+    ];
+  }
+
+  return { links: { linkOf, siteOf, blocked, choices }, TABS, GROUP_TAG, MAX_RECENT, DEFAULT_TRIGGER, tabsFor, rank, addRecent, place, slim, groupOf };
 });

@@ -22,6 +22,7 @@ const Macros = require('./macros');
 const WheelShare = require('./wheel-share');
 const Usage = require('./usage');
 const QS = require('./quick-search');
+const Downloader = require('./downloader');
 const AppWheels = require('./app-wheels');
 const Updates = require('./updates');
 const LS = require('./layout-sets');
@@ -562,10 +563,56 @@ function closeSearch() {
   updateBlocking();
 }
 
+// ---- downloads: a link pasted into Quick search → a video (MP4) or its sound (MP3) in the Downloads folder, and,
+// with Premiere open, in the project's "HaloCut Downloads" bin (src/downloader.js; General: config.download)
+const downloads = new Set(); // links being fetched right now
+const notify = (title, body, click) => {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title, body, silent: true });
+  if (click) n.on('click', click);
+  n.show();
+};
+async function startDownload(kind, link) {
+  const what = kind === 'audio' ? 'MP3' : 'video', site = Downloader.siteOf(link);
+  const no = Downloader.blocked(link);
+  if (no) return { ok: false, msg: no };
+  if (downloads.has(kind + link)) return { ok: false, msg: 'that one is already downloading' };
+  downloads.add(kind + link);
+  const set = config.data.download || {}, binDir = path.join(app.getPath('userData'), 'bin');
+  const dir = set.dir || path.join(app.getPath('downloads'), 'HaloCut');
+  notify(PRODUCT, `Downloading the ${what} from ${site}…`);
+  // the rest goes on while you edit; the notification says how it went
+  (async () => {
+    let r;
+    try {
+      const tool = await Downloader.ensureTool(binDir);
+      const ffmpeg = Downloader.findFfmpeg(binDir);
+      r = await Downloader.run({ tool, kind, link, dir, ffmpeg });
+      if (r.ok && kind === 'audio' && !ffmpeg && !/\.mp3$/i.test(r.file)) r.note = 'Saved as it came (not MP3): this computer has no ffmpeg to convert it.';
+    } catch (e) { r = { ok: false, msg: e.message }; }
+    downloads.delete(kind + link);
+    if (!r.ok) { notify(`${PRODUCT}: download failed`, `${site}: ${r.msg}`); return; }
+    let where = '';
+    if (set.import !== false && bridge.isConnected('PPRO')) {
+      const imp = await bridge.run('PPRO', 'pr.importDownload', { file: r.file }, 'Import the download', 30000);
+      where = imp.ok ? ' It is in the HaloCut Downloads bin in Premiere.' : '';
+    }
+    notify(`${PRODUCT}: ${what} downloaded`, `${path.basename(r.file)}.${where}${r.note ? ' ' + r.note : ''} Click to show the file.`, () => shell.showItemInFolder(r.file));
+  })();
+  return { ok: true, msg: `Downloading the ${what}` };
+}
+
 // Runs a pick on the selected clips. Window first out of the way (keys go to the editor); a failure brings it back
 // with what went wrong, so you can select a clip and press Return again.
 async function runSearchPick({ id, query }) {
   const appId = search ? search.appId : front.appId();
+  if (/^dl:(video|audio)$/.test(id)) { // a pasted link
+    closeSearch();
+    const link = Downloader.linkOf(query);
+    const r = link ? await startDownload(id.slice(3), link) : { ok: false, msg: 'that is not a link' };
+    if (!r.ok) openSearch(appId, { error: `Download: ${r.msg}`, query });
+    return r;
+  }
   const c = searchCache[appId], it = c && c.byId[id];
   closeSearch();
   if (!it) return { ok: false, msg: 'That is gone from the list: search again' };

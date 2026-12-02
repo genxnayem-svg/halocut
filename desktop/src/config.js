@@ -41,6 +41,8 @@ const defaults = () => ({
   apps: [],
   // Quick search in Premiere Pro / After Effects: type an effect, transition or command, Return puts it on the selected clips.
   // recent: what was picked lately (catalog ids), first at the top when nothing is typed
+  // A link pasted into Quick search is downloaded: dir '' = Downloads/HaloCut · import: also into the open Premiere project
+  download: { dir: '', import: true },
   search: { triggers: [{ kind: 'key', name: 'Space', mods: ['alt'], delayMs: 0 }, null], recent: [] },
   // Per-app mouse buttons. Actions: { type: "none" } | { type: "tool", id } | { type: "keys", keys } | { type: "wheel" }
   profiles: {

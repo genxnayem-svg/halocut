@@ -33,17 +33,19 @@
 
   function render() {
     const query = q.value.trim();
-    S.results = QS.rank(S.items, query, { tab: S.tab, recent: S.recent });
+    // a pasted link: offer to download it (video, or its sound as an MP3)
+    const link = QS.links.linkOf(query), no = link && QS.links.blocked(link);
+    S.results = no ? [] : link ? QS.links.choices(link) : QS.rank(S.items, query, { tab: S.tab, recent: S.recent });
     if (S.sel >= S.results.length) S.sel = Math.max(0, S.results.length - 1);
     const recent = new Set(S.recent);
     list.innerHTML = S.results.map((it, i) => `<div class="row${i === S.sel ? ' on' : ''}${!query && recent.has(it.id) ? ' recent' : ''}" data-i="${i}" role="option">
-      ${icon(it)}<div class="txt"><b>${lit(it.label, query)}</b>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}</div>
+      ${icon(it)}<div class="txt"><b>${link ? esc(it.label) : lit(it.label, query)}</b>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}</div>
       <span class="tag">${esc(QS.GROUP_TAG[it.group] || it.group)}</span></div>`).join('');
     const none = !S.results.length;
     list.hidden = none;
     $('empty').hidden = !none;
     if (none) {
-      $('empty').textContent = !S.items.length ? (S.note || 'Nothing to search yet.')
+      $('empty').textContent = no ? `${no}.` : !S.items.length ? (S.note || 'Nothing to search yet.')
         : query ? `Nothing called “${query}”${S.tab !== 'all' ? ' in this group: press Tab for the others' : ''}.` : 'Nothing in this group.';
     }
     $('count').textContent = none ? '' : S.results.length >= 80 ? '80+ found' : `${S.results.length} found`;

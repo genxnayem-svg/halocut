@@ -3,7 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const {
   app, BrowserWindow, Tray, Menu, ipcMain, screen, shell, nativeImage, systemPreferences, clipboard, dialog, Notification,
 } = require('electron');
@@ -129,7 +129,7 @@ function updateTray() {
     { label: `${dot('PPRO')} Premiere Pro bridge`, enabled: false },
     { label: `${dot('AEFT')} After Effects bridge`, enabled: false },
     { type: 'separator' },
-    ...(update && update.newer ? [{ label: `Download ${PRODUCT} ${update.version}…`, click: () => shell.openExternal(update.download) }, { type: 'separator' }] : []),
+    ...(update && update.newer ? [{ label: updating ? `Updating to ${PRODUCT} ${update.version}…` : `Update to ${PRODUCT} ${update.version} and restart`, enabled: !updating, click: () => installUpdate() }, { type: 'separator' }] : []),
     { label: 'Open settings', click: openSettings },
     { label: config.data.paused ? 'Resume controls' : 'Pause controls', click: togglePause },
     { label: 'Check for updates', click: () => checkUpdates(true) },
@@ -499,20 +499,54 @@ function writeTheme() {
 // ---------------------------------------------------------------- updates
 
 // Every copy of HaloCut asks GitHub for the newest release (desktop/package.json "repository"), a minute after it
-// starts and every 6 hours. A newer one: a notification once per version, and a Download item in the menu bar.
+// starts and every 6 hours. A newer one: a notification once per version, and an Update item in the menu bar.
 const UPDATE_EVERY = 6 * 60 * 60 * 1000;
-let update = null; // { newer, version, download, page, notes } from the last check
+let update = null; // { newer, version, download, page, notes, file } from the last check
+let updating = false;
+const updateRepo = () => {
+  try { return Updates.repoOf(require(path.join(__dirname, '../package.json')).repository); } catch { return ''; }
+};
+// Update: fetches the installer (the percent shows in the small label), checks it and opens it. The installer quits
+// HaloCut, replaces it and starts the new one. A Mac asks for an administrator's password first; Windows asks nothing.
+// When it can't be fetched, the download opens in the browser as before.
+async function installUpdate() {
+  if (updating || !update || !update.newer) return;
+  updating = true;
+  updateTray();
+  dlJobs.set('update', { what: 'update', pct: null });
+  showProgress();
+  const r = await Updates.fetchInstaller({
+    url: update.download, repo: updateRepo(), file: update.file, dir: path.join(app.getPath('userData'), 'updates'),
+    onProgress: (pct) => { const j = dlJobs.get('update'); if (j && j.pct !== pct) { j.pct = pct; showProgress(); } },
+  });
+  dlJobs.delete('update');
+  showProgress();
+  updating = false;
+  updateTray();
+  if (!r.ok) {
+    notify(`${PRODUCT}: update`, `Couldn't fetch it here (${r.msg}). The download is opening in your browser.`);
+    shell.openExternal(update.download);
+    return;
+  }
+  if (IS_MAC) {
+    notify(`${PRODUCT} ${update.version}`, 'The installer is open. After the password, HaloCut closes and starts again by itself.');
+    const failed = await shell.openPath(r.file);
+    if (failed) shell.showItemInFolder(r.file);
+  } else {
+    // the one-click installer closes HaloCut, replaces it and starts the new one
+    try { spawn(r.file, ['--force-run'], { detached: true, stdio: 'ignore' }).unref(); setTimeout(() => app.quit(), 800); }
+    catch { shell.showItemInFolder(r.file); }
+  }
+}
 async function checkUpdates(asked = false) {
-  let pkg = {};
-  try { pkg = require(path.join(__dirname, '../package.json')); } catch { /* no repository then */ }
-  const r = await Updates.check({ repo: Updates.repoOf(pkg.repository), current: app.getVersion() });
+  const r = await Updates.check({ repo: updateRepo(), current: app.getVersion() });
   if (r.ok) update = r;
   updateTray();
   if (r.ok && r.newer && (asked || config.data.updateToldFor !== r.version)) {
     config.update({ updateToldFor: r.version }); // once per version, unless you ask
     if (Notification.isSupported()) {
-      const n = new Notification({ title: `${PRODUCT} ${r.version} is ready`, body: 'Click to download it. Install it over this one; your settings stay.' });
-      n.on('click', () => shell.openExternal(r.download));
+      const n = new Notification({ title: `${PRODUCT} ${r.version} is ready`, body: 'Click to update. HaloCut closes and starts again by itself; your settings stay.' });
+      n.on('click', () => installUpdate());
       n.show();
     }
   } else if (asked && Notification.isSupported()) {

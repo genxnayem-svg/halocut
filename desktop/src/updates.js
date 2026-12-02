@@ -1,6 +1,11 @@
 // Tells you when a newer HaloCut is out: asks GitHub for the latest release of HaloCut's repository and compares
-// its version with this one. Nothing is downloaded or installed on its own; the notification opens the installer.
+// its version with this one. Nothing is downloaded on its own: when you choose Update, HaloCut fetches the installer
+// from the release, checks it against the size and checksum GitHub lists for it, and opens it. The installer quits
+// HaloCut, replaces it and starts the new one (on a Mac it asks for an administrator's password first).
 // © 2026 Imtayz Nayem
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 
 // "1.2.10" vs "1.2.9" → 1 · "v0.3" vs "0.3.0" → 0 · pre-releases ("0.3.0-beta") count as older than "0.3.0"
 function compare(a, b) {
@@ -39,7 +44,46 @@ function readRelease(rel, current, platform = process.platform) {
   return {
     newer: compare(version, current) > 0, version, notes: String(rel.body || '').slice(0, 2000),
     page: rel.html_url || '', download: asset ? asset.browser_download_url : rel.html_url || '',
+    // the installer itself, for Update: its name, size and "sha256:…" as GitHub lists them
+    file: asset ? { name: String(asset.name), size: asset.size || 0, digest: String(asset.digest || '') } : null,
   };
+}
+
+// Only HaloCut's own installer, from its own repository's releases, is ever fetched and opened
+const INSTALLER = /^HaloCut[\w.-]*\.(pkg|exe)$/;
+const fromRepo = (url, repo) => !!repo && String(url).startsWith(`https://github.com/${repo}/releases/download/`);
+
+// Fetches the installer into dir and checks it. onProgress(0..100). → { ok, file } | { ok: false, msg }
+async function fetchInstaller({ url, repo, file, dir, fetchImpl = globalThis.fetch, onProgress }) {
+  if (!file || !INSTALLER.test(file.name) || !fromRepo(url, repo)) return { ok: false, msg: 'this release has no installer to fetch' };
+  const want = /^sha256:([0-9a-f]{64})$/i.exec(file.digest);
+  if (!want) return { ok: false, msg: 'the release lists no checksum for the installer' };
+  const out = path.join(dir, file.name), tmp = `${out}.part`;
+  try {
+    fs.rmSync(dir, { recursive: true, force: true }); // older installers go
+    fs.mkdirSync(dir, { recursive: true });
+    const res = await fetchImpl(url, { redirect: 'follow', headers: { 'User-Agent': 'HaloCut-update' } });
+    if (!res.ok || !res.body) return { ok: false, msg: `GitHub said ${res.status}` };
+    const hash = crypto.createHash('sha256'), fd = fs.openSync(tmp, 'w');
+    let got = 0, last = -1;
+    try {
+      for await (const chunk of res.body) {
+        const b = Buffer.from(chunk);
+        fs.writeSync(fd, b); hash.update(b); got += b.length;
+        const pct = file.size ? Math.min(100, Math.floor((got / file.size) * 100)) : 0;
+        if (onProgress && pct !== last) { last = pct; onProgress(pct); }
+      }
+    } finally { fs.closeSync(fd); }
+    if ((file.size && got !== file.size) || hash.digest('hex') !== want[1].toLowerCase()) {
+      fs.rmSync(tmp, { force: true });
+      return { ok: false, msg: 'the installer did not match its checksum, so it was not opened' };
+    }
+    fs.renameSync(tmp, out);
+    return { ok: true, file: out };
+  } catch (e) {
+    try { fs.rmSync(tmp, { force: true }); } catch { /* nothing to remove */ }
+    return { ok: false, msg: e.message };
+  }
 }
 
 // Asks GitHub. fetchImpl: fetch (global in Electron). Never throws: { ok: false, msg } when it couldn't ask.
@@ -61,4 +105,4 @@ async function check({ repo, current, fetchImpl = globalThis.fetch, timeoutMs = 
   }
 }
 
-module.exports = { compare, repoOf, readRelease, check };
+module.exports = { compare, repoOf, readRelease, check, fetchInstaller };

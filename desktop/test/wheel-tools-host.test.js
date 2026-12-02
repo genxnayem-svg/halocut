@@ -73,8 +73,8 @@ function make(units) {
         addVideoEffect(fx) { effects.push([it.name, fx.name]); },
         setSpeed(v, tc, rev, ripple, pitch) {
           speedCalls.push([v, rev, ripple, pitch]);
-          const real = units === 'pct' ? v / 100 : v;
-          if (real > 200) throw new Error('Speed out of range');
+          const real = units === 'mult' ? v : v / 100;
+          if (real > 200 || (units === 'pct-min' && v < 1)) throw new Error('Speed out of range');
           const media = (it.end.seconds - it.start.seconds) * it.speed;
           it.speed = real; it.rev = rev; it.end = { seconds: it.start.seconds + media / real };
         } };
@@ -151,7 +151,7 @@ assert.ok(P.B.rev && P.B.end.seconds === 15, 'a reversed clip stays reversed');
 P.s._sel = []; P.s._at = 30;
 assert.ok(!P.run('pr.speed', { percent: 50 }).ok, 'nothing to change');
 
-// ... and when it takes a multiplier: the first change shows it, and is put right straight away
+// ... and when it takes a multiplier (what Premiere does): right at the first try, nothing to put right
 const near = (x, y) => Math.abs(x - y) < 1e-6;
 const M = make('mult');
 M.s._sel = [M.B];
@@ -161,7 +161,23 @@ M.run('pr.speed', { percent: 50 });
 assert.ok(near(M.B.end.seconds, 15), String(M.B.end.seconds));
 const M2 = make('mult');
 M2.s._sel = [M2.B];
-assert.ok(M2.run('pr.speed', { percent: 400 }).ok && near(M2.B.end.seconds, 6.25) && M2.ctx.EW.qeSpeedDiv === 100, 'out of range at first try: learned too');
+assert.ok(M2.run('pr.speed', { percent: 400 }).ok && near(M2.B.end.seconds, 6.25) && M2.ctx.EW.qeSpeedDiv === 100, '400%');
+// the slow speeds are right the very first time too (50 was once sent as 50×), with one call each
+for (const pct of [25, 50, 75, 100, 150]) {
+  const F = make('mult');
+  F.s._sel = [F.B];
+  assert.ok(F.run('pr.speed', { percent: pct }).ok && near(F.B.speed, pct / 100) && F.speedCalls.length === 1, `${pct}% first: ${F.B.speed}`);
+  assert.deepStrictEqual(F.speedCalls[0], [pct / 100, false, false, false]);
+}
+// Premiere gives the clip a new id after the change: still right, and nothing is said twice
+const N = make('mult');
+N.s._sel = [N.B];
+Object.defineProperty(N.B, 'nodeId', { get() { return 'nB@' + this.speed; } }); // a new id once its speed changes
+assert.ok(N.run('pr.speed', { percent: 50 }).ok && near(N.B.speed, 0.5), 'a new id: ' + N.B.speed);
+// a percent Premiere that refuses small numbers: learned from the refusal
+const PR = make('pct-min');
+PR.s._sel = [PR.B];
+assert.ok(PR.run('pr.speed', { percent: 50 }).ok && near(PR.B.speed, 0.5) && PR.ctx.EW.qeSpeedDiv === 1, 'refused then right: ' + PR.B.speed);
 
 // ---- gain on the clip's volume
 const dbOf = (v) => 20 * Math.log10(v) + 15;

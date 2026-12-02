@@ -2382,8 +2382,9 @@
     return EW.ok(name + " on V" + (trackOfItem(s, it) + 1) + " · " + secs(sp.t1 - sp.t0));
   };
 
-  // ---- Speed: through QE's setSpeed. Whether it takes a percent or a multiplier is learned from the first change
-  // (wrong units make the clip 100× shorter), then kept for the session.
+  // ---- Speed: through QE's setSpeed, which takes a multiplier (2 = 200%). Should a Premiere take a percent instead,
+  // the first change shows it (the clip comes out 100× too slow, or Premiere refuses the number) and is put right
+  // straight away; what was learned is kept for the session.
 
   function itemByNode(s, id) {
     var items = allItems(s);
@@ -2400,23 +2401,39 @@
 
   function reversed(item) { try { return !!item.isSpeedReversed(); } catch (e) { return false; } }
 
+  // The same clip after a change: by its id, or (Premiere may give it a new one) by where it starts
+  function clipAgain(s, id, kind, at) {
+    var byId = itemByNode(s, id);
+    if (byId) return byId;
+    var items = allItems(s);
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i].item;
+      if (it.mediaType === kind && Math.abs(it.start.seconds - at) < 0.0005) return it;
+    }
+    return null;
+  }
+
   function setClipSpeed(s, q, item, pct, rev) {
     var qi = qeItemFor(q, item);
     if (!qi) return false;
-    var id = item.nodeId, d0 = item.end.seconds - item.start.seconds, want = d0 * speedOf(item) / (pct / 100);
-    var fd = s.getSettings().videoFrameRate.seconds || 0.04, div = EW.qeSpeedDiv || 1;
+    var id = item.nodeId, kind = item.mediaType, at = item.start.seconds, m = pct / 100;
+    var d0 = item.end.seconds - item.start.seconds, want = d0 * speedOf(item) / m;
+    var div = EW.qeSpeedDiv || 100;
     try { qi.setSpeed(pct / div, "", rev, false, false); }
     catch (e) {
       if (EW.qeSpeedDiv) throw e;
-      EW.qeSpeedDiv = 100; qi.setSpeed(pct / 100, "", rev, false, false); return true;
+      EW.qeSpeedDiv = 1; qi.setSpeed(pct, "", rev, false, false); return true; // refused as a multiplier: it wants a percent
     }
     if (!EW.qeSpeedDiv) {
-      var it = itemByNode(s, id), d1 = it ? it.end.seconds - it.start.seconds : d0;
-      if (it && d1 * 20 < want) {
-        EW.qeSpeedDiv = 100;
+      var it = clipAgain(s, id, kind, at), got = 0;
+      if (it) { try { got = Math.abs(it.getSpeed()); } catch (e2) { got = 0; } }
+      var d1 = it ? it.end.seconds - it.start.seconds : d0;
+      if (it && ((got > 0 && got < m / 20) || d1 > want * 20)) {
+        // read as a percent, the multiplier made it 100× too slow: say it again as a percent
+        EW.qeSpeedDiv = 1;
         var again = qeItemFor(q, it);
-        if (again) again.setSpeed(pct / 100, "", rev, false, false);
-      } else if (it && (Math.abs(d1 - d0) > fd || Math.abs(want - d0) < fd)) EW.qeSpeedDiv = 1;
+        if (again) again.setSpeed(pct, "", rev, false, false);
+      } else if (it && got > 0 && Math.abs(got - m) <= m * 0.05) EW.qeSpeedDiv = 100; // it did what was asked
     }
     return true;
   }

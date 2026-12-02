@@ -24,6 +24,17 @@
 
   function short(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
 
+  // A name on one or two lines of about `max` characters, broken between words where it can be
+  function lines(label, max) {
+    const t = String(label || '').trim();
+    if (t.length <= max) return [t];
+    const words = t.split(/\s+/);
+    let a = '';
+    while (words.length && (a ? a + ' ' + words[0] : words[0]).length <= max) a = a ? a + ' ' + words.shift() : words.shift();
+    if (!a) return [short(t, max)];
+    return [a, short(words.join(' '), max)];
+  }
+
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
   // opts: { cx, cy, hover: { seg, tool, openSeg }, appLabel }
@@ -69,16 +80,22 @@
 
     // Tool arc of the open segment (drawn first, under the disc edge)
     const open = hover.openSeg;
+    let arcBelow = false;
     if (open >= 0 && open < n && layout.segments[open].tools.length) {
       const seg = layout.segments[open];
       const { step, slots } = G.toolSlots(open, n, seg.tools.length);
       const a0 = slots[0] - step / 2;
       const a1 = a0 + step * seg.tools.length;
       const rIn = R.ring + 8, rOut = R.tools;
+      // the arc passes under the wheel: the caption then sits below the arc, not on it
+      arcBelow = G.norm(180 - a0 + 32) <= a1 - a0 + 64;
       const arcPath = sector(cx, cy, rIn, rOut, a0, a1);
       out += `<path d="${arcPath}" fill="none" stroke="url(#ew-rim)" stroke-width="7" filter="url(#ew-glow)" opacity=".6"/>`;
       out += `<path d="${arcPath}" fill="url(#ew-disc)" filter="url(#ew-shadow)"/><path d="${arcPath}" fill="url(#ew-wash)"/>`;
       out += `<path d="${arcPath}" fill="none" stroke="url(#ew-rim)" stroke-width="1.6"/>`;
+      // tools that share one picture (every effect has "fx") are told apart by name instead
+      const same = {};
+      seg.tools.forEach((t) => { if (t.icon) same[t.icon] = (same[t.icon] || 0) + 1; });
       slots.forEach((a, k) => {
         const tool = seg.tools[k];
         const active = hover.seg === open && hover.tool === k;
@@ -88,8 +105,13 @@
           out += `<path d="${d}" fill="${seg.color}" filter="url(#ew-glow2)" opacity=".8"/><path d="${d}" fill="${seg.color}"/><path d="${d}" fill="url(#ew-sheen)"/><path d="${d}" fill="none" stroke="rgba(255,255,255,.65)" stroke-width="1"/>`;
         }
         const [x, y] = polar(cx, cy, (rIn + rOut) / 2, a);
-        if (tool.icon) out += icon(tool.icon, x, y, step > 24 ? 22 : 18, active ? '#fff' : tint);
-        else out += `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="${step > 24 ? 10.5 : 9.5}" font-weight="${active ? 700 : 500}" fill="${active ? '#fff' : 'rgba(236,232,242,.85)'}">${esc(short(tool.label, step > 24 ? 9 : 7))}</text>`;
+        if (tool.icon && same[tool.icon] < 2) out += icon(tool.icon, x, y, step > 24 ? 22 : 18, active ? '#fff' : tint);
+        else {
+          const size = step > 24 ? 10.5 : 9.5, ls = lines(tool.label, step > 24 ? 13 : step > 20 ? 11 : 10);
+          ls.forEach((l, li) => {
+            out += `<text x="${x}" y="${y + (li - (ls.length - 1) / 2) * (size + 2) + size / 3}" text-anchor="middle" font-size="${size}" font-weight="${active ? 700 : 600}" fill="${active ? '#fff' : 'rgba(241,236,247,.92)'}" style="paint-order:stroke" stroke="rgba(0,0,0,.35)" stroke-width="2">${esc(l)}</text>`;
+          });
+        }
       });
     }
 
@@ -149,7 +171,7 @@
     const hub = hover.seg >= 0 ? layout.segments[hover.seg].color : 'url(#ew-rim)';
     out += `<circle cx="${cx}" cy="${cy}" r="${R.cancel + 3}" fill="none" stroke="${hub}" stroke-width="5" filter="url(#ew-glow2)" opacity=".85"/>`;
     out += `<circle cx="${cx}" cy="${cy}" r="${R.cancel}" fill="rgba(10,7,14,.8)" stroke="${hub}" stroke-width="1.6"/>`;
-    out += `<foreignObject x="${cx - 120}" y="${cy + R.ring + 14}" width="240" height="56">
+    out += `<foreignObject x="${cx - 120}" y="${cy + (arcBelow ? R.tools + 6 : R.ring + 14)}" width="240" height="42">
       <div xmlns="http://www.w3.org/1999/xhtml" class="caption"><b>${esc(title)}</b><span>${esc(sub)}</span></div></foreignObject>`;
     out += `<text x="${cx}" y="${cy + 5}" text-anchor="middle" class="centre-mark">${hover.seg >= 0 ? '●' : '✕'}</text>`;
     return out;

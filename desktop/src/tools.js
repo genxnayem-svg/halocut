@@ -64,14 +64,20 @@ const tools = {
 
   // Speed
   'pr.reverse': { label: 'Reverse', hint: 'Plays the clip backwards', icon: 'reverse', kind: 'bridge', app: 'PPRO' },
-  'pr.key.speed': { label: 'Speed / Duration…', hint: '⌘R', icon: 'clock', kind: 'keys', keys: 'mod+r', app: 'PPRO' },
+  // chosen from Premiere's Clip menu, so it opens whatever shortcut you gave it (keys: for where menus can't be reached)
+  'pr.key.speed': { label: 'Speed / Duration…', hint: "Premiere's speed window", icon: 'clock', kind: 'menu', path: ['Clip', 'Speed/Duration...'], keys: 'mod+r', app: 'PPRO' },
   'pr.key.rateStretch': { label: 'Rate Stretch', hint: 'Premiere tool · R', icon: 'trim', kind: 'keys', keys: 'r', app: 'PPRO' },
 
   // Colour: copy the Lumetri grade of one clip onto others
   'pr.colorCopy': { label: 'Copy colour', hint: 'The Lumetri Color of the clip at the playhead', icon: 'copy', kind: 'bridge', app: 'PPRO' },
   'pr.colorPaste': { label: 'Paste colour', hint: 'On the selected clips', icon: 'palette', kind: 'bridge', app: 'PPRO' },
   'pr.colorReset': { label: 'Reset colour', hint: 'Lumetri Color back to neutral', icon: 'reset', kind: 'bridge', app: 'PPRO' },
-  'pr.key.pasteAttributes': { label: 'Paste attributes…', hint: '⌥⌘V', icon: 'copy', kind: 'keys', keys: 'alt+mod+v', app: 'PPRO' },
+  // The clip's right-click commands, chosen from Premiere's Edit menu
+  'pr.key.pasteAttributes': { label: 'Paste attributes…', hint: 'Effects and motion of the copied clip', icon: 'copy', kind: 'menu', path: ['Edit', 'Paste Attributes...'], keys: 'alt+mod+v', app: 'PPRO' },
+  'pr.menu.removeAttributes': { label: 'Remove attributes…', hint: 'Takes effects and motion off the clip', icon: 'trash', kind: 'menu', path: ['Edit', 'Remove Attributes...'], app: 'PPRO' },
+  'pr.menu.copy': { label: 'Copy', hint: 'The selected clips', icon: 'copy', kind: 'menu', path: ['Edit', 'Copy'], keys: 'mod+c', app: 'PPRO' },
+  'pr.menu.cutClip': { label: 'Cut to clipboard', hint: 'Takes the selected clips away, to paste', icon: 'scissors', kind: 'menu', path: ['Edit', 'Cut'], keys: 'mod+x', app: 'PPRO' },
+  'pr.menu.paste': { label: 'Paste', hint: 'At the playhead', icon: 'layers', kind: 'menu', path: ['Edit', 'Paste'], keys: 'mod+v', app: 'PPRO' },
 
   // Sequences
   'pr.key.newSequence': { label: 'New sequence…', hint: '⌘N', icon: 'plus', kind: 'keys', keys: 'mod+n', app: 'PPRO' },
@@ -233,7 +239,7 @@ const layouts = {
         tools: ['pr.gain.up3', 'pr.gain.up6', 'pr.gain.up1', 'pr.gain.down1', 'pr.gain.down3', 'pr.gain.down6', 'pr.gain.zero',
           'pr.muteClips', 'pr.key.audioGain'] },
       { name: 'Colour', icon: 'palette', color: '#36c9a8', main: 'pr.colorCopy',
-        tools: ['pr.colorCopy', 'pr.colorPaste', 'pr.colorReset', 'pr.fx.color', 'pr.key.pasteAttributes'] },
+        tools: ['pr.colorCopy', 'pr.colorPaste', 'pr.colorReset', 'pr.fx.color', 'pr.key.pasteAttributes', 'pr.menu.removeAttributes'] },
       { name: 'Sequence', icon: 'timeline', color: '#7bc950', main: 'pr.key.newSequence',
         tools: ['pr.key.newSequence', 'pr.seqFromClip', 'pr.seqDuplicate', 'pr.key.nest', 'pr.unnest', 'pr.key.exportFrame', 'pr.key.render', 'pr.key.matchFrame'] },
     ],

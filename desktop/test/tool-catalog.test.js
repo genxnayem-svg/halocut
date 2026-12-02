@@ -34,7 +34,10 @@ for (const it of pr) {
   const d = it.def || tools[it.id];
   assert.ok(d && d.label && it.label && it.icon, it.id);
   if (d.kind === 'bridge') assert.ok(jsx.includes(`T["${d.tool || it.id}"]`), `${it.id} → ${d.tool || it.id} exists in Premiere`);
-  else assert.ok(T.cleanKeys(d.keys) && (!it.def || T.cleanKeys(d.keys) === d.keys), `${it.id}: HaloCut can press ${d.keys}`);
+  else if (d.kind === 'menu') {
+    assert.ok(Array.isArray(d.path) && d.path.length >= 2 && d.path.every((x) => typeof x === 'string' && x), `${it.id}: a place in the menus`);
+    assert.ok(d.keys === undefined || T.cleanKeys(d.keys) === d.keys, `${it.id}: its shortcut, when it has one`);
+  } else assert.ok(T.cleanKeys(d.keys) && (!it.def || T.cleanKeys(d.keys) === d.keys), `${it.id}: HaloCut can press ${d.keys}`);
 }
 assert.doesNotThrow(() => JSON.stringify(pr));
 console.log('catalog · Premiere Pro:', pr.length, 'things for the wheel');
@@ -136,6 +139,30 @@ fs.rmSync(dir, { recursive: true });
   // an added app gets its menus too; with none read yet, nothing is added
   assert.strictEqual(T.build({ tools: {}, app: 'app.x', menus }).filter((i) => i.group === 'menus').length, 5);
   assert.strictEqual(T.build({ tools: {}, app: 'PPRO', cores: null }).filter((i) => i.group === 'menus').length, 0);
+}
+
+// the clip's right-click commands are HaloCut tools from the start (no menu reading needed), found in a search
+{
+  const items = T.build({ tools, app: 'PPRO', cores: null });
+  for (const [q, id] of [['remove attributes', 'pr.menu.removeAttributes'], ['paste attributes', 'pr.key.pasteAttributes'], ['copy', 'pr.menu.copy'], ['cut to clipboard', 'pr.menu.cutClip'], ['speed / duration', 'pr.key.speed']]) {
+    assert.ok(T.search(items, q).some((i) => i.id === id), `${q} → ${id}`);
+  }
+  assert.deepStrictEqual(tools['pr.key.speed'].path, ['Clip', 'Speed/Duration...']);
+  assert.ok(layouts.PPRO.segments.some((sg) => sg.tools.includes('pr.menu.removeAttributes')), 'on the default wheel');
+  // a wheel saved before: Remove attributes joins Paste attributes once, and stays off when taken off again
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'halocut-up-'));
+  const old = JSON.parse(JSON.stringify(layouts.PPRO));
+  old.name = 'Mine';
+  old.segments.forEach((sg) => { sg.tools = sg.tools.filter((t) => t !== 'pr.menu.removeAttributes'); });
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ layouts: { PPRO: old } }));
+  let c = new Config(dir);
+  const seg = () => c.data.layouts.PPRO.segments.find((sg) => sg.tools.includes('pr.key.pasteAttributes'));
+  assert.strictEqual(seg().tools[seg().tools.indexOf('pr.key.pasteAttributes') + 1], 'pr.menu.removeAttributes');
+  seg().tools = seg().tools.filter((t) => t !== 'pr.menu.removeAttributes');
+  c.save();
+  c = new Config(dir);
+  assert.ok(!seg().tools.includes('pr.menu.removeAttributes'), 'not put back');
+  fs.rmSync(dir, { recursive: true, force: true });
 }
 
 console.log('tool catalog ok · layout edits, shortcuts and saved tools');

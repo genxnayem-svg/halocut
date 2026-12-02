@@ -93,9 +93,6 @@
       out += `<path d="${arcPath}" fill="none" stroke="url(#ew-rim)" stroke-width="7" filter="url(#ew-glow)" opacity=".6"/>`;
       out += `<path d="${arcPath}" fill="url(#ew-disc)" filter="url(#ew-shadow)"/><path d="${arcPath}" fill="url(#ew-wash)"/>`;
       out += `<path d="${arcPath}" fill="none" stroke="url(#ew-rim)" stroke-width="1.6"/>`;
-      // tools that share one picture (every effect has "fx") are told apart by name instead
-      const same = {};
-      seg.tools.forEach((t) => { if (t.icon) same[t.icon] = (same[t.icon] || 0) + 1; });
       slots.forEach((a, k) => {
         const tool = seg.tools[k];
         const active = hover.seg === open && hover.tool === k;
@@ -105,13 +102,15 @@
           out += `<path d="${d}" fill="${seg.color}" filter="url(#ew-glow2)" opacity=".8"/><path d="${d}" fill="${seg.color}"/><path d="${d}" fill="url(#ew-sheen)"/><path d="${d}" fill="none" stroke="rgba(255,255,255,.65)" stroke-width="1"/>`;
         }
         const [x, y] = polar(cx, cy, (rIn + rOut) / 2, a);
-        if (tool.icon && same[tool.icon] < 2) out += icon(tool.icon, x, y, step > 24 ? 22 : 18, active ? '#fff' : tint);
-        else {
-          const size = step > 24 ? 10.5 : 9.5, ls = lines(tool.label, step > 24 ? 13 : step > 20 ? 11 : 10);
-          ls.forEach((l, li) => {
-            out += `<text x="${x}" y="${y + (li - (ls.length - 1) / 2) * (size + 2) + size / 3}" text-anchor="middle" font-size="${size}" font-weight="${active ? 700 : 600}" fill="${active ? '#fff' : 'rgba(241,236,247,.92)'}" style="paint-order:stroke" stroke="rgba(0,0,0,.35)" stroke-width="2">${esc(l)}</text>`;
-          });
-        }
+        // every tool carries its picture and its name under it; one without a picture (a speed, "200%") is its name alone
+        const wide = step > 24, size = tool.icon ? (wide ? 9.5 : 8.8) : (wide ? 11.5 : 10.5), gapY = size + 1.5;
+        const ls = lines(tool.label, wide ? 14 : step > 20 ? 12 : 11);
+        const pic = tool.icon ? (wide ? 19 : 16) : 0, block = pic + (pic ? 4 : 0) + ls.length * gapY;
+        let ty = y - block / 2;
+        if (pic) { out += icon(tool.icon, x, ty + pic / 2, pic, active ? '#fff' : tint); ty += pic + 4; }
+        ls.forEach((l, li) => {
+          out += `<text x="${x}" y="${ty + li * gapY + size * 0.82}" text-anchor="middle" font-size="${size}" font-weight="${active ? 700 : 600}" fill="${active ? '#fff' : 'rgba(241,236,247,.92)'}" style="paint-order:stroke" stroke="rgba(0,0,0,.35)" stroke-width="2">${esc(l)}</text>`;
+        });
       });
     }
 

@@ -449,13 +449,17 @@ async function appMenus(appId, ask) {
   }
   return menus || [];
 }
-// Chooses a menu command in the app (def: { app, path }). The app has to be open; HaloCut needs Accessibility.
+// Chooses a menu command in the app (def: { app, path, keys? }). The app has to be open; HaloCut needs Accessibility.
+// keys: the command's default shortcut, pressed instead where the menus can't be reached (Windows, no helper).
 async function runMenu(def, appId) {
-  if (!IS_MAC) return { ok: false, msg: 'Menu commands work on a Mac only for now' };
+  const byKeys = () => { sendKeys(def.keys); return { ok: true, msg: def.label }; };
+  if (!IS_MAC || !apps) return def.keys ? byKeys() : { ok: false, msg: 'Menu commands work on a Mac only for now' };
   const a = await runningApp(def.app || appId);
-  if (!a) return { ok: false, msg: 'that app is not open' };
+  if (!a) return def.keys ? byKeys() : { ok: false, msg: 'that app is not open' };
   const r = await apps.chooseMenu(a.pid, def.path || []);
-  return r.ok ? { ok: true, msg: def.label } : r;
+  if (r.ok) return { ok: true, msg: def.label };
+  // greyed out is an answer (nothing selected, nothing copied); anything else falls back on the shortcut
+  return def.keys && !/greyed out/.test(r.msg || '') ? byKeys() : r;
 }
 
 // ask: false = only what is remembered (instant), for Quick search; true also asks Premiere for its current list

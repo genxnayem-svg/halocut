@@ -43,6 +43,8 @@ const defaults = () => ({
   // recent: what was picked lately (catalog ids), first at the top when nothing is typed
   // A link pasted into Quick search is downloaded: dir '' = Downloads/HaloCut · import: also into the open Premiere project
   download: { dir: '', import: true },
+  // one-time changes to saved wheels that have been made (a new install starts with them all)
+  upgrades: { removeAttributes: true },
   search: { triggers: [{ kind: 'key', name: 'Space', mods: ['alt'], delayMs: 0 }, null], recent: [] },
   // Per-app mouse buttons. Actions: { type: "none" } | { type: "tool", id } | { type: "keys", keys } | { type: "wheel" }
   profiles: {
@@ -70,8 +72,10 @@ class Config {
   constructor(dir) {
     this.file = path.join(dir, 'config.json');
     this.data = defaults();
+    let had = null; // what the saved file says was already upgraded (nothing, for one from before upgrades)
     try {
       const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      had = saved.upgrades || {};
       this.data = {
         ...this.data, ...saved,
         wheel: { ...this.data.wheel, ...migrateWheel(saved.wheel || {}) },
@@ -89,6 +93,17 @@ class Config {
     // A saved layout still exactly the old default moves to the new one; a layout you changed stays yours.
     // 0.2.2: Dip to Black / White and three dissolves joined the Effects segment.
     if (pr && previousLayouts.PPRO.some((old) => sameLayout(pr, old))) this.data.layouts.PPRO = JSON.parse(JSON.stringify(layouts.PPRO));
+    // 0.2.8: Remove attributes joins Paste attributes wherever that sits on a Premiere wheel (once; take it off and it stays off)
+    if (had && !had.removeAttributes) {
+      const all = [this.data.layouts.PPRO, ...((this.data.extraLayouts || {}).PPRO || [])].filter(Boolean);
+      for (const l of all) {
+        for (const sg of l.segments || []) {
+          const i = (sg.tools || []).indexOf('pr.key.pasteAttributes');
+          if (i >= 0 && !sg.tools.includes('pr.menu.removeAttributes') && sg.tools.length < 12) sg.tools.splice(i + 1, 0, 'pr.menu.removeAttributes');
+        }
+      }
+    }
+    this.data.upgrades = { ...(had || {}), removeAttributes: true };
   }
 
   save() {

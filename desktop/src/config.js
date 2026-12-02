@@ -41,7 +41,7 @@ const defaults = () => ({
   apps: [],
   // Quick search in Premiere Pro / After Effects: type an effect, transition or command, Return puts it on the selected clips.
   // recent: what was picked lately (catalog ids), first at the top when nothing is typed
-  // A link pasted into Quick search is downloaded: dir '' = Downloads/HaloCut · import: also into the open Premiere project
+  // A link pasted into Quick search is downloaded: dir '' = beside the open project, else Downloads/HaloCut · import: also into the open Premiere project
   download: { dir: '', import: true },
   // one-time changes to saved wheels that have been made (a new install starts with them all)
   upgrades: { removeAttributes: true },

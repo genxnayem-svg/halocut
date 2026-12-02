@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- The small label at the bottom of the screen while a link downloads: "Downloading the MP3 · 42%". © 2026 Imtayz Nayem -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; -webkit-user-select: none; user-select: none; }
+  body { display: flex; align-items: center; justify-content: center; font: 600 13px -apple-system, "Segoe UI", system-ui, sans-serif; color: #f2f4fa; }
+  #pill { position: relative; width: 300px; height: 38px; border-radius: 19px; overflow: hidden; background: rgba(18, 20, 30, .9);
+    border: 1px solid rgba(255, 255, 255, .16); box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
+  #bar { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, #6d5cff, #22c3ee); opacity: .55; transition: width .25s ease; }
+  #row { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; gap: 10px; }
+  #text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pct { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="pill"><div id="bar"></div><div id="row"><span id="text"></span><span id="pct"></span></div></div>
+<script>
+  // called from the app: set('Downloading the MP3', 42) · pct null = no number yet
+  function set(text, pct) {
+    document.getElementById('text').textContent = text;
+    document.getElementById('pct').textContent = pct === null ? '' : pct + '%';
+    document.getElementById('bar').style.width = (pct === null ? 0 : pct) + '%';
+  }
+</script>
+</body>
+</html>

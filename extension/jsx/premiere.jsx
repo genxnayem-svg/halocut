@@ -2133,6 +2133,12 @@
     return root.createBin(name);
   }
 
+  // Where the open project is saved, so a download can land beside it. Reads only; "" for a project never saved
+  T["pr.projectPath"] = function () {
+    var p = app.project && app.project.path ? String(app.project.path) : "";
+    return EW.ok(p ? "project" : "The project is not saved yet", { path: p });
+  };
+
   // args: { file } a video or sound HaloCut downloaded (Quick search, a pasted link): into the "HaloCut Downloads" bin
   T["pr.importDownload"] = function (a) {
     if (!a || !a.file || !new File(a.file).exists) return EW.fail("The downloaded file is gone");

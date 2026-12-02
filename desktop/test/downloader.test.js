@@ -49,6 +49,21 @@ const has = (list) => (p) => list.includes(p);
 assert.strictEqual(D.findFfmpeg('/h/bin', { PATH: '/usr/bin' }, has(['/opt/homebrew/bin/ffmpeg'])), process.platform === 'win32' ? '' : '/opt/homebrew/bin/ffmpeg');
 assert.strictEqual(D.findFfmpeg('/h/bin', { PATH: '' }, () => false), '');
 
+// where it lands: the picked folder, else beside the open project, else Downloads/HaloCut
+const dl = path.join('/u', 'Downloads');
+assert.strictEqual(D.folderFor({ dir: '/picked', projectPath: '/jobs/a/Edit.prproj', downloads: dl }), '/picked');
+assert.strictEqual(D.folderFor({ dir: '', projectPath: '/jobs/a b/Edit.prproj', downloads: dl }), '/jobs/a b/HaloCut Downloads');
+assert.strictEqual(D.folderFor({ dir: '', projectPath: 'D:\\Jobs\\Edit.prproj', downloads: dl }), 'D:\\Jobs\\HaloCut Downloads');
+assert.strictEqual(D.folderFor({ dir: '', projectPath: '', downloads: dl }), path.join(dl, 'HaloCut'));
+assert.strictEqual(D.folderFor({ dir: '', projectPath: 'Untitled', downloads: dl }), path.join(dl, 'HaloCut'));
+
+// the label while it downloads
+assert.strictEqual(D.progressLabel([]), null);
+assert.deepStrictEqual(D.progressLabel([{ what: 'MP3', pct: null }]), { text: 'Downloading the MP3', pct: null });
+assert.deepStrictEqual(D.progressLabel([{ what: 'video', pct: 42 }]), { text: 'Downloading the video', pct: 42 });
+assert.deepStrictEqual(D.progressLabel([{ what: 'MP3', pct: 100 }]), { text: 'Finishing the MP3…', pct: 100 });
+assert.deepStrictEqual(D.progressLabel([{ what: 'MP3', pct: 50 }, { what: 'video', pct: null }]), { text: 'Downloading 2 files', pct: 25 });
+
 assert.strictEqual(D.sumFor('aaa  yt-dlp\nBBB  yt-dlp_macos\nccc  yt-dlp.exe', 'yt-dlp_macos'), 'bbb');
 assert.strictEqual(D.sumFor('aaa  yt-dlp', 'yt-dlp_macos'), '');
 

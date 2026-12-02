@@ -2,6 +2,7 @@
 // other sites yt-dlp reads). yt-dlp is a free, open tool: HaloCut fetches it from its own GitHub releases the first
 // time, checks it against the release's published checksum, and keeps it in HaloCut's folder. Joining picture and sound
 // and making an MP3 need ffmpeg; without one on the computer the video comes as one ready-made MP4 and the sound as M4A.
+// It is saved in a "HaloCut Downloads" folder beside the open Premiere project, or in Downloads/HaloCut when there is none.
 // Use it for your own uploads, links a client gave you and material you are licensed to use.
 // © 2026 Imtayz Nayem
 const fs = require('fs');
@@ -57,6 +58,27 @@ function findFfmpeg(binDir, env = process.env, exists = fs.existsSync) {
     path.join(home, '.local/bin'), path.join(home, '.local/node/bin'), path.join(home, 'bin')];
   for (const d of dirs) { if (d && exists(path.join(d, exe('ffmpeg')))) return path.join(d, exe('ffmpeg')); }
   return '';
+}
+
+// Where a download goes: the folder picked in the settings, else a "HaloCut Downloads" folder beside the open
+// Premiere project (projectPath, "" when none is open or it was never saved), else Downloads/HaloCut.
+const PROJECT_FOLDER = 'HaloCut Downloads';
+function folderFor({ dir, projectPath, downloads }) {
+  if (dir) return dir;
+  const p = String(projectPath || ''), cut = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
+  if (cut > 0 && /\.prproj$/i.test(p)) return p.slice(0, cut) + p[cut] + PROJECT_FOLDER;
+  return path.join(downloads, 'HaloCut');
+}
+
+// What the small label says while links download. jobs: [{ what: 'MP3' | 'video', pct: 0..100 | null }]
+function progressLabel(jobs) {
+  if (!jobs.length) return null;
+  if (jobs.length === 1) {
+    const j = jobs[0];
+    return { text: j.pct === 100 ? `Finishing the ${j.what}…` : `Downloading the ${j.what}`, pct: j.pct };
+  }
+  const known = jobs.filter((j) => j.pct !== null);
+  return { text: `Downloading ${jobs.length} files`, pct: known.length ? Math.round(known.reduce((n, j) => n + j.pct, 0) / jobs.length) : null };
 }
 
 async function fetchBuffer(url, fetchImpl) {
@@ -118,4 +140,4 @@ function run({ tool, kind, link, dir, ffmpeg, onProgress, spawnImpl = spawn }) {
   });
 }
 
-module.exports = { linkOf, siteOf, blocked, choices, args, percentOf, reason, findFfmpeg, sumFor, ensureTool, run, ASSET, RELEASE };
+module.exports = { linkOf, siteOf, blocked, choices, args, percentOf, reason, findFfmpeg, folderFor, progressLabel, PROJECT_FOLDER, sumFor, ensureTool, run, ASSET, RELEASE };

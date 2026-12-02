@@ -570,6 +570,32 @@ function closeSearch() {
 // ---- downloads: a link pasted into Quick search → a video (MP4) or its sound (MP3) in the Downloads folder, and,
 // with Premiere open, in the project's "HaloCut Downloads" bin (src/downloader.js; General: config.download)
 const downloads = new Set(); // links being fetched right now
+// the small label at the bottom of the screen: "Downloading the MP3 · 42%" (renderer/progress.html). It takes no clicks or keys.
+const dlJobs = new Map(); // kind + link → { what, pct }
+let progressWin = null, progressReady = false;
+function showProgress() {
+  const label = Downloader.progressLabel([...dlJobs.values()]);
+  if (IS_MAC && tray && !config.data.paused) tray.setTitle(label && label.pct !== null ? ` ${label.pct}%` : '');
+  if (!label) { if (progressWin && !progressWin.isDestroyed()) progressWin.hide(); return; }
+  if (!progressWin || progressWin.isDestroyed()) {
+    progressReady = false;
+    progressWin = new BrowserWindow({ width: 340, height: 70, show: false, frame: false, transparent: true, resizable: false, movable: false,
+      focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, webPreferences: { contextIsolation: true, nodeIntegration: false } });
+    progressWin.setAlwaysOnTop(true, 'screen-saver');
+    progressWin.setIgnoreMouseEvents(true);
+    if (IS_MAC) progressWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    progressWin.webContents.once('did-finish-load', () => { progressReady = true; showProgress(); });
+    progressWin.loadFile(path.join(__dirname, '..', 'renderer', 'progress.html'));
+    return;
+  }
+  if (!progressReady) return;
+  progressWin.webContents.executeJavaScript(`set(${JSON.stringify(label.text)}, ${label.pct === null ? 'null' : label.pct})`).catch(() => {});
+  if (!progressWin.isVisible()) {
+    const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    progressWin.setBounds({ x: Math.round(area.x + (area.width - 340) / 2), y: area.y + area.height - 90, width: 340, height: 70 });
+    progressWin.showInactive();
+  }
+}
 const notify = (title, body, click) => {
   if (!Notification.isSupported()) return;
   const n = new Notification({ title, body, silent: true });
@@ -583,18 +609,29 @@ async function startDownload(kind, link) {
   if (downloads.has(kind + link)) return { ok: false, msg: 'that one is already downloading' };
   downloads.add(kind + link);
   const set = config.data.download || {}, binDir = path.join(app.getPath('userData'), 'bin');
-  const dir = set.dir || path.join(app.getPath('downloads'), 'HaloCut');
-  notify(PRODUCT, `Downloading the ${what} from ${site}…`);
+  const key = kind + link;
+  dlJobs.set(key, { what, pct: null });
+  showProgress();
   // the rest goes on while you edit; the notification says how it went
   (async () => {
     let r;
     try {
       const tool = await Downloader.ensureTool(binDir);
       const ffmpeg = Downloader.findFfmpeg(binDir);
-      r = await Downloader.run({ tool, kind, link, dir, ffmpeg });
+      // beside the project that is open in Premiere, unless a folder was picked (or no saved project is open)
+      let projectPath = '';
+      if (!set.dir && bridge.isConnected('PPRO')) {
+        const pr = await bridge.run('PPRO', 'pr.projectPath', {}, 'Find the project folder', 8000).catch(() => null);
+        projectPath = (pr && pr.ok && pr.data && pr.data.path) || '';
+      }
+      const dir = Downloader.folderFor({ dir: set.dir, projectPath, downloads: app.getPath('downloads') });
+      const onProgress = (pct) => { const j = dlJobs.get(key); if (j && j.pct !== pct) { j.pct = pct; showProgress(); } };
+      r = await Downloader.run({ tool, kind, link, dir, ffmpeg, onProgress });
       if (r.ok && kind === 'audio' && !ffmpeg && !/\.mp3$/i.test(r.file)) r.note = 'Saved as it came (not MP3): this computer has no ffmpeg to convert it.';
     } catch (e) { r = { ok: false, msg: e.message }; }
     downloads.delete(kind + link);
+    dlJobs.delete(key);
+    showProgress();
     if (!r.ok) { notify(`${PRODUCT}: download failed`, `${site}: ${r.msg}`); return; }
     let where = '';
     if (set.import !== false && bridge.isConnected('PPRO')) {

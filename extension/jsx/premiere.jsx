@@ -413,20 +413,24 @@
     return null;
   }
 
-  // Moves every clip that starts at or after `at` left by `len`, on every given track.
-  // Works out where each clip must land first, then moves each one there, so a clip that moved
-  // together with its linked partner is never moved twice.
-  function shiftLeft(tracks, at, len) {
+  // Closes several gaps in one go. spans: [[start, end], ...] stretches that are empty on the given tracks.
+  // Works out where each clip must land first (left by every gap before it), then moves each clip once, the
+  // earliest first, so nothing is moved gap by gap and a clip that moved with its linked partner is not moved twice.
+  function closeSpans(tracks, spans) {
     var eps = 0.0005, targets = [];
+    spans = spans.slice().sort(function (x, y) { return x[1] - y[1]; });
     for (var t = 0; t < tracks.length; t++) {
       var cl = tracks[t].track.clips;
       for (var c = 0; c < cl.numItems; c++) {
-        if (cl[c].start.seconds >= at - eps) targets.push({ id: cl[c].nodeId, to: cl[c].start.seconds - len });
+        var st = cl[c].start.seconds, len = 0;
+        for (var g = 0; g < spans.length && spans[g][1] <= st + eps; g++) len += spans[g][1] - spans[g][0];
+        if (len > eps) targets.push({ id: cl[c].nodeId, track: tracks[t].track, at: c, to: st - len });
       }
     }
     targets.sort(function (x, y) { return x.to - y.to; });
     for (var m = 0; m < targets.length; m++) {
-      var item = findById(tracks, targets[m].id);
+      var item = targets[m].track.clips[targets[m].at]; // moving left keeps a track's order, so it is still there
+      if (!item || item.nodeId !== targets[m].id) item = findById(tracks, targets[m].id);
       if (!item) continue;
       var off = targets[m].to - item.start.seconds;
       if (Math.abs(off) < eps) continue;
@@ -434,6 +438,9 @@
       item.move(tm);
     }
   }
+
+  // Moves every clip that starts at or after `at` left by `len`, on every given track.
+  function shiftLeft(tracks, at, len) { closeSpans(tracks, [[at - len, at]]); }
 
   // The same the other way: every clip at or after `at` moves right by `len`, the last one first.
   function shiftRight(tracks, at, len) {
@@ -471,7 +478,7 @@
     }
 
     var tracks = trackList(s, skip);
-    var eps = 0.0005, cut = 0, removedTime = 0;
+    var eps = 0.0005, cut = 0, removedTime = 0, holes = [];
     regions.sort(function (x, y) { return y.start - x.start; }); // last first: earlier times stay valid
 
     for (var r = 0; r < regions.length; r++) {
@@ -491,9 +498,10 @@
         }
       }
       var len = en - st;
-      shiftLeft(tracks, en, len);
+      holes.push([st, en]); // closed below, all together
       cut++; removedTime += len;
     }
+    closeSpans(tracks, holes);
     s.setPlayerPosition(before);
     return EW.ok("Cut " + plural(cut, a.noun || "pause") + ", " + (Math.round(removedTime * 10) / 10) + " s shorter" + (a.keepCopy ? ", copy kept" : ""),
       { cut: cut, seconds: removedTime });
@@ -537,7 +545,8 @@
       if (locked && spans[k][0] >= gaps[0][1] - 0.0005) return EW.fail("Unlock " + (spans[k][2].kind === "video" ? "V" : "A") + (spans[k][2].index + 1) + " first: its clips would fall out of sync");
     }
     var total = 0;
-    for (var g = gaps.length - 1; g >= 0; g--) { shiftLeft(tracks, gaps[g][1], gaps[g][1] - gaps[g][0]); total += gaps[g][1] - gaps[g][0]; }
+    for (var g = 0; g < gaps.length; g++) total += gaps[g][1] - gaps[g][0];
+    closeSpans(tracks, gaps); // every gap in one pass: each clip moves once
     return EW.ok("Closed " + plural(gaps.length, "gap") + ", " + (Math.round(total * 10) / 10) + " s");
   };
 

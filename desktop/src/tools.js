@@ -50,7 +50,10 @@ const tools = {
   'pr.resetMotion': { label: 'Reset motion', icon: 'reset', kind: 'bridge', app: 'PPRO' },
   'pr.muteTargeted': { label: 'Mute targeted', icon: 'mute', kind: 'bridge', app: 'PPRO' },
   'pr.marker': { label: 'Add marker', icon: 'flag', kind: 'bridge', app: 'PPRO' },
-  'pr.closeGaps': { label: 'Close gaps', hint: 'Only where every track is empty', icon: 'ripple', kind: 'bridge', app: 'PPRO' },
+  // Premiere's own Sequence > Close Gap: every gap at once (between the selected clips, inside In/Out, or on the
+  // targeted tracks). Where the menu can't be reached (Windows, no Accessibility) HaloCut's own careful one runs.
+  'pr.closeGaps': { label: 'Close gaps', hint: "Premiere's Close Gap: all at once", icon: 'ripple', kind: 'menu', path: ['Sequence', 'Close Gap'], fallback: 'pr.closeGaps', app: 'PPRO' },
+  'pr.closeGapsSync': { label: 'Close empty gaps', hint: 'Only where every track is empty: sync is safe', icon: 'ripple', kind: 'bridge', tool: 'pr.closeGaps', app: 'PPRO' },
   'pr.muteClips': { label: 'Mute clips', hint: 'The selected clips with sound', icon: 'mute', kind: 'bridge', app: 'PPRO' },
 
   // Adjustment layers: over the selected clips, or the clip at the playhead

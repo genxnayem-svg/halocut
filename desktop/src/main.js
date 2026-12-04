@@ -320,6 +320,19 @@ function insideWheelWindow() {
 
 // ---------------------------------------------------------------- running tools
 
+// A tool that said no leaves a line in tool-problems.json (the last 60, on this computer only), so a tool that
+// "doesn't work" can be looked up afterwards: which one, in which app, and what it answered.
+function noteProblem(appId, toolId, label, msg) {
+  try {
+    const file = path.join(app.getPath('userData'), 'tool-problems.json');
+    let list = [];
+    try { list = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none yet */ }
+    if (!Array.isArray(list)) list = [];
+    list.push({ at: new Date().toISOString(), app: appId, tool: toolId, label: label || '', msg: String(msg || '').slice(0, 300), version: app.getVersion() });
+    fs.writeFileSync(file, JSON.stringify(list.slice(-60), null, 1));
+  } catch { /* never in the way of the tool */ }
+}
+
 async function runTool(toolId, appId, fromWheel = false) {
   const t = toolDef(toolId);
   if (!t) return finish({ ok: false, msg: `Unknown tool ${toolId}` });
@@ -357,6 +370,7 @@ async function runTool(toolId, appId, fromWheel = false) {
   return finish(res);
 
   function finish(r) {
+    if (r && !r.ok) noteProblem(appId, toolId, t && t.label, r.msg);
     if (fromWheel) {
       // the note by the pointer can be switched off on the General page (a failure still shows)
       if (general().notes === false && r.ok) { closeWheel(); return r; }
@@ -452,14 +466,16 @@ async function appMenus(appId, ask) {
 // Chooses a menu command in the app (def: { app, path, keys? }). The app has to be open; HaloCut needs Accessibility.
 // keys: the command's default shortcut, pressed instead where the menus can't be reached (Windows, no helper).
 async function runMenu(def, appId) {
-  const byKeys = () => { sendKeys(def.keys); return { ok: true, msg: def.label }; };
-  if (!IS_MAC || !apps) return def.keys ? byKeys() : { ok: false, msg: 'Menu commands work on a Mac only for now' };
+  // the other way to do it when the menu can't be reached: the shortcut, or HaloCut's own tool in the panel (def.fallback)
+  const other = def.keys ? () => { sendKeys(def.keys); return { ok: true, msg: def.label }; }
+    : def.fallback ? () => bridge.run(def.app || appId, def.fallback, def.args || {}, def.label, 60000) : null;
+  if (!IS_MAC || !apps) return other ? other() : { ok: false, msg: 'Menu commands work on a Mac only for now' };
   const a = await runningApp(def.app || appId);
-  if (!a) return def.keys ? byKeys() : { ok: false, msg: 'that app is not open' };
+  if (!a) return other ? other() : { ok: false, msg: 'that app is not open' };
   const r = await apps.chooseMenu(a.pid, def.path || []);
   if (r.ok) return { ok: true, msg: def.label };
-  // greyed out is an answer (nothing selected, nothing copied); anything else falls back on the shortcut
-  return def.keys && !/greyed out/.test(r.msg || '') ? byKeys() : r;
+  // greyed out is an answer (nothing selected, nothing copied); anything else falls back
+  return other && !/greyed out/.test(r.msg || '') ? other() : r;
 }
 
 // ask: false = only what is remembered (instant), for Quick search; true also asks Premiere for its current list
@@ -700,7 +716,7 @@ async function runSearchPick({ id, query }) {
     else if (def.kind === 'menu') { await wait(80); r = await runMenu(def, appId); }
     else r = await bridge.run(def.app || appId, def.tool || it.id, def.args || {}, def.label || it.label, 20000);
   } catch (e) { r = { ok: false, msg: e.message }; }
-  if (!r.ok) openSearch(appId, { error: `${it.label}: ${r.msg}`, query });
+  if (!r.ok) { noteProblem(appId, it.id, it.label, r.msg); openSearch(appId, { error: `${it.label}: ${r.msg}`, query }); }
   return r;
 }
 

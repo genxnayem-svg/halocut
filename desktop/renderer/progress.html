@@ -7,11 +7,11 @@
 <style>
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; -webkit-user-select: none; user-select: none; }
   body { display: flex; align-items: center; justify-content: center; font: 600 13px -apple-system, "Segoe UI", system-ui, sans-serif; color: #f2f4fa; }
-  #pill { position: relative; width: 300px; height: 38px; border-radius: 19px; overflow: hidden; background: rgba(18, 20, 30, .9);
+  #pill { position: relative; min-width: 300px; max-width: 540px; box-sizing: border-box; height: 38px; border-radius: 19px; overflow: hidden; background: rgba(18, 20, 30, .9);
     border: 1px solid rgba(255, 255, 255, .16); box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
   #bar { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, #6d5cff, #22c3ee); opacity: .55; transition: width .25s ease; }
-  #row { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; gap: 10px; }
-  #text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #row { position: relative; height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; gap: 10px; }
+  #text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #pct { font-variant-numeric: tabular-nums; }
 </style>
 </head>

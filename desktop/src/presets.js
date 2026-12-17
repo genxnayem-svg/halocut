@@ -22,5 +22,28 @@
       def: { label, hint: `Your look · from ${read.here.name}`, icon: 'palette', kind: 'bridge', app: 'PPRO', tool: 'pr.gradeLook', args: { values }, own: 'look' } };
   }
 
-  return { fromGrade };
+  // The next free "Look 1", "Look 2"…, for a look saved straight from the wheel (rename it in Settings)
+  function nextName(existing) {
+    const have = Object.values(existing || {}).filter((t) => t && t.own === 'look').map((t) => t.label);
+    let n = 1;
+    while (have.includes(`Look ${n}`)) n++;
+    return `Look ${n}`;
+  }
+
+  // Where a new look goes: the Looks segment (made when the wheel has none), else Colour when the wheel is full.
+  // TC: tool-catalog.js → { ok, layout, msg, seg }
+  function place(layout, id, label, TC) {
+    const at = (name) => layout.segments.findIndex((s) => s.name.toLowerCase() === name && s.tools.length < TC.MAX_TOOLS);
+    let i = at('looks');
+    if (i < 0 && layout.segments.length < TC.MAX_SEGMENTS) {
+      const r = TC.addSegment(layout, layout.segments.some((s) => s.name.toLowerCase() === 'looks') ? 'Looks 2' : 'Looks', id, 'palette');
+      return { ...r, seg: 'Looks' };
+    }
+    if (i < 0) i = at('looks 2');
+    if (i < 0) i = at('colour');
+    if (i < 0) return { ok: false, layout, msg: 'The wheel is full: take something off the Looks segment first' };
+    return { ...TC.addTool(layout, i, id, label), seg: layout.segments[i].name };
+  }
+
+  return { fromGrade, nextName, place };
 });

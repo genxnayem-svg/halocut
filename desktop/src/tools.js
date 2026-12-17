@@ -75,6 +75,13 @@ const tools = {
   'pr.colorCopy': { label: 'Copy colour', hint: 'The Lumetri Color of the clip at the playhead', icon: 'copy', kind: 'bridge', app: 'PPRO' },
   'pr.colorPaste': { label: 'Paste colour', hint: 'On the selected clips', icon: 'palette', kind: 'bridge', app: 'PPRO' },
   'pr.colorReset': { label: 'Reset colour', hint: 'Lumetri Color back to neutral', icon: 'reset', kind: 'bridge', app: 'PPRO' },
+  // Saves the grade as a look of your own and puts it on this wheel (src/presets.js)
+  'pr.lookSave': { label: 'Save this look', hint: 'The clip at the playhead, onto the wheel', icon: 'plus', kind: 'app', run: 'lookSave', app: 'PPRO' },
+  // Wedding tools (src/wedding.js). The teaser and the Reel are always a copy: your sequence is never changed.
+  'pr.beatCut.bar': { label: 'Cut on bars', hint: 'The selected clips, on every bar of the music', icon: 'scissors', kind: 'app', run: 'beatCut', args: { every: 'bar' }, app: 'PPRO' },
+  'pr.beatCut.beat': { label: 'Cut on beats', hint: 'The selected clips, on every beat of the music', icon: 'wave', kind: 'app', run: 'beatCut', args: { every: 'beat' }, app: 'PPRO' },
+  'pr.teaser': { label: 'Teaser from markers', hint: 'A new sequence: each marked moment, cut on the beat', icon: 'bolt', kind: 'app', run: 'teaser', app: 'PPRO' },
+  'pr.reel': { label: 'Reel 9:16', hint: 'A tall copy of this sequence', icon: 'crop', kind: 'app', run: 'reel', app: 'PPRO' },
   // The clip's right-click commands, chosen from Premiere's Edit menu
   'pr.key.pasteAttributes': { label: 'Paste attributes…', hint: 'Effects and motion of the copied clip', icon: 'copy', kind: 'menu', path: ['Edit', 'Paste Attributes...'], keys: 'alt+mod+v', app: 'PPRO' },
   'pr.menu.removeAttributes': { label: 'Remove attributes…', hint: 'Takes effects and motion off the clip', icon: 'trash', kind: 'menu', path: ['Edit', 'Remove Attributes...'], app: 'PPRO' },
@@ -120,6 +127,16 @@ PR_MATTES.forEach(([name, color]) => {
     label: `${name} matte`, hint: '5 s at the playhead, or over the selected clips', icon: 'square', tint: color === '#000000' ? '#3a3540' : color,
     kind: 'bridge', app: 'PPRO', tool: 'pr.matte', args: { color, name },
   };
+});
+
+// Ready-made looks, one click onto the selected clips (the same values as HaloCut Grade's)
+const NEUTRAL = { exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, temperature: 0, tint: 0, saturation: 100, vibrance: 0, faded: 0, vignette: 0 };
+[['Clean', { contrast: 10, whites: 6, blacks: -6, vibrance: 18 }], ['Warm', { temperature: 18, tint: 4, contrast: 8, saturation: 106, vibrance: 8 }],
+  ['Cool', { temperature: -20, tint: -3, contrast: 6, highlights: -8 }], ['Punchy', { contrast: 28, whites: 12, blacks: -14, shadows: 8, vibrance: 28 }],
+  ['Faded', { contrast: -18, faded: 35, saturation: 82, highlights: -10, temperature: 6 }], ['Mono', { saturation: 0, contrast: 22, whites: 8, blacks: -10 }],
+].forEach(([name, v]) => {
+  tools[`pr.look.${name.toLowerCase()}`] = { label: name, hint: 'Look · on the selected clips', icon: 'palette', group: 'looks', kind: 'bridge', app: 'PPRO',
+    tool: 'pr.gradeLook', args: { values: { ...NEUTRAL, ...v } } };
 });
 
 PR_MARKERS.forEach(([name, color], i) => {
@@ -221,6 +238,10 @@ const AEFT_LAYOUT = {
   ],
 };
 
+// On the wheel since 0.2.12 (config.js adds them once to a wheel you changed)
+const WEDDING = ['pr.beatCut.bar', 'pr.beatCut.beat', 'pr.teaser', 'pr.reel'];
+const LOOKS = ['pr.lookSave', 'pr.look.clean', 'pr.look.warm', 'pr.look.cool', 'pr.look.punchy', 'pr.look.faded', 'pr.look.mono'];
+
 const layouts = {
   PPRO: {
     name: 'Premiere Pro · Default',
@@ -244,7 +265,9 @@ const layouts = {
       { name: 'Colour', icon: 'palette', color: '#36c9a8', main: 'pr.colorCopy',
         tools: ['pr.colorCopy', 'pr.colorPaste', 'pr.colorReset', 'pr.fx.color', 'pr.key.pasteAttributes', 'pr.menu.removeAttributes'] },
       { name: 'Sequence', icon: 'timeline', color: '#7bc950', main: 'pr.key.newSequence',
-        tools: ['pr.key.newSequence', 'pr.seqFromClip', 'pr.seqDuplicate', 'pr.key.nest', 'pr.unnest', 'pr.key.exportFrame', 'pr.key.render', 'pr.key.matchFrame'] },
+        tools: ['pr.key.newSequence', 'pr.seqFromClip', 'pr.seqDuplicate', 'pr.key.nest', 'pr.unnest', 'pr.key.exportFrame', 'pr.key.render', 'pr.key.matchFrame',
+          ...WEDDING] },
+      { name: 'Looks', icon: 'palette', color: '#f2b63c', main: 'pr.lookSave', tools: LOOKS },
     ],
   },
   AEFT: AEFT_LAYOUT,
@@ -252,6 +275,8 @@ const layouts = {
 
 // Premiere's earlier defaults, oldest first. A saved layout that is still exactly one of them moves to the new default
 // (see config.js): before 0.2.1, then 0.2.1 (only effects on the Effects segment), then 0.2.2 (no Colour, no Sequence).
+const before = (names) => layouts.PPRO.segments.filter((sg) => !names.includes(sg.name))
+  .map((sg) => ({ ...sg, tools: sg.tools.filter((id) => !WEDDING.includes(id)) }));
 const previousLayouts = {
   PPRO: [{
     name: 'Premiere Pro · Default',
@@ -273,12 +298,16 @@ const previousLayouts = {
     ],
   }, {
     ...layouts.PPRO,
-    segments: layouts.PPRO.segments.filter((sg) => sg.name !== 'Colour' && sg.name !== 'Sequence')
+    segments: before(['Colour', 'Sequence', 'Looks'])
       .map((sg) => (sg.name === 'Effects' ? { ...sg, tools: sg.tools.filter((id) => !id.startsWith('pr.tr.')) } : sg)),
   }, {
     // 0.2.2: before the Colour and Sequence segments
     ...layouts.PPRO,
-    segments: layouts.PPRO.segments.filter((sg) => sg.name !== 'Colour' && sg.name !== 'Sequence'),
+    segments: before(['Colour', 'Sequence', 'Looks']),
+  }, {
+    // up to 0.2.11: before the Looks segment and the wedding tools
+    ...layouts.PPRO,
+    segments: before(['Looks']),
   }],
 };
 
@@ -290,4 +319,4 @@ const extraLayouts = {
   }],
 };
 
-module.exports = { tools, layouts, previousLayouts, extraLayouts };
+module.exports = { WEDDING, LOOKS, tools, layouts, previousLayouts, extraLayouts };

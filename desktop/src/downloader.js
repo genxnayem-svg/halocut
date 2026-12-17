@@ -17,9 +17,11 @@ const ASSET = { darwin: 'yt-dlp_macos', win32: 'yt-dlp.exe', linux: 'yt-dlp_linu
 const { linkOf, siteOf, blocked, choices } = require('./quick-search').links;
 
 // What yt-dlp is asked. kind: 'video' | 'audio' · ffmpeg: its path, or '' when the computer has none
-function args(kind, link, dir, ffmpeg) {
+// tmp: where the unfinished parts go, so a stopped download leaves nothing in your folder
+function args(kind, link, dir, ffmpeg, tmp) {
   const a = ['--no-playlist', '--no-mtime', '--windows-filenames', '--newline', '--no-warnings', '-P', dir,
     '-o', '%(title).90s [%(id)s].%(ext)s', '--print', 'after_move:filepath', '--progress', '--progress-template', 'download:PCT %(progress._percent_str)s'];
+  if (tmp) a.push('-P', `temp:${tmp}`);
   if (ffmpeg) a.push('--ffmpeg-location', ffmpeg);
   if (kind === 'audio') {
     if (ffmpeg) a.push('-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '0');
@@ -109,12 +111,25 @@ async function ensureTool(binDir, { fetchImpl = globalThis.fetch, platform = pro
   return file;
 }
 
-// Runs one download. onProgress(0..100). → { ok, file } | { ok: false, msg }
-function run({ tool, kind, link, dir, ffmpeg, onProgress, spawnImpl = spawn }) {
+// Ends the tool and everything it started (it runs ffmpeg, and on a Mac a second copy of itself)
+function stop(proc, platform = process.platform) {
+  if (!proc || !proc.pid) return;
+  if (platform === 'win32') { spawn('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {}); return; }
+  const kill = (sig) => { try { process.kill(-proc.pid, sig); } catch { /* already gone */ } };
+  kill('SIGTERM');
+  setTimeout(() => { if (proc.exitCode === null && proc.signalCode === null) kill('SIGKILL'); }, 3000).unref();
+}
+
+// Runs one download. onProgress(0..100) · onStart(cancel): call cancel() to stop it.
+// → { ok, file } | { ok: false, msg, cancelled? }
+function run({ tool, kind, link, dir, ffmpeg, tmp, onProgress, onStart, spawnImpl = spawn }) {
   return new Promise((resolve) => {
     try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { resolve({ ok: false, msg: `can't write to ${dir}` }); return; }
-    const proc = spawnImpl(tool, args(kind, link, dir, ffmpeg), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    let out = '', err = '', file = '';
+    // a group of its own (not on Windows), so stopping it stops its helpers too
+    const proc = spawnImpl(tool, args(kind, link, dir, ffmpeg, tmp), { windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', err = '', file = '', cancelled = false;
+    const tidy = () => { if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* left for the system to clear */ } } };
+    if (onStart) onStart(() => { cancelled = true; stop(proc); });
     const take = (chunk) => {
       out += chunk;
       const lines = out.split(/\r?\n/);
@@ -126,10 +141,12 @@ function run({ tool, kind, link, dir, ffmpeg, onProgress, spawnImpl = spawn }) {
     };
     proc.stdout.on('data', (d) => take(d.toString()));
     proc.stderr.on('data', (d) => { err = (err + d.toString()).slice(-4000); });
-    proc.on('error', (e) => resolve({ ok: false, msg: e.message }));
+    proc.on('error', (e) => { tidy(); resolve({ ok: false, msg: e.message }); });
     proc.on('close', (code) => {
       take('\n');
-      if (code === 0 && file && fs.existsSync(file)) resolve({ ok: true, file });
+      tidy();
+      if (cancelled) resolve({ ok: false, cancelled: true, msg: 'Stopped' });
+      else if (code === 0 && file && fs.existsSync(file)) resolve({ ok: true, file });
       else {
         // sites that keep picture and sound apart (YouTube) can't be saved whole without ffmpeg to join them
         const why = reason(err);
@@ -140,4 +157,4 @@ function run({ tool, kind, link, dir, ffmpeg, onProgress, spawnImpl = spawn }) {
   });
 }
 
-module.exports = { linkOf, siteOf, blocked, choices, args, percentOf, reason, findFfmpeg, folderFor, progressLabel, PROJECT_FOLDER, sumFor, ensureTool, run, ASSET, RELEASE };
+module.exports = { linkOf, siteOf, blocked, choices, args, percentOf, reason, findFfmpeg, folderFor, progressLabel, PROJECT_FOLDER, sumFor, ensureTool, run, stop, ASSET, RELEASE };

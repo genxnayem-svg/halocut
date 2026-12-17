@@ -23,6 +23,9 @@ const WheelShare = require('./wheel-share');
 const Usage = require('./usage');
 const QS = require('./quick-search');
 const Downloader = require('./downloader');
+const { DownloadList } = require('./download-list');
+const Presets = require('./presets');
+const Wedding = require('./wedding');
 const AppWheels = require('./app-wheels');
 const Updates = require('./updates');
 const LS = require('./layout-sets');
@@ -81,14 +84,16 @@ function createSearchWindow() {
   searchWin.loadFile(path.join(__dirname, '../renderer/search.html'));
 }
 
-function openSettings() {
-  if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.show(); settingsWin.focus(); return; }
+// page: open it on that page ('downloads'); clicks on the menu bar icon and the like pass other things, which are ignored
+function openSettings(page) {
+  const to = typeof page === 'string' ? page : '';
+  if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.show(); settingsWin.focus(); if (to) settingsWin.webContents.send('page', to); return; }
   settingsWin = new BrowserWindow({
     width: 1120, height: 720, minWidth: 900, minHeight: 600, title: PRODUCT,
     titleBarStyle: IS_MAC ? 'hiddenInset' : 'default', backgroundColor: '#17131b',
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   });
-  settingsWin.loadFile(path.join(__dirname, '../renderer/settings.html'));
+  settingsWin.loadFile(path.join(__dirname, '../renderer/settings.html'), to ? { hash: to } : {});
   if (IS_MAC) app.dock.show();
   settingsWin.on('closed', () => { settingsWin = null; if (IS_MAC) app.dock.hide(); });
 }
@@ -130,7 +135,8 @@ function updateTray() {
     { label: `${dot('AEFT')} After Effects bridge`, enabled: false },
     { type: 'separator' },
     ...(update && update.newer ? [{ label: updating ? `Updating to ${PRODUCT} ${update.version}…` : `Update to ${PRODUCT} ${update.version} and restart`, enabled: !updating, click: () => installUpdate() }, { type: 'separator' }] : []),
-    { label: 'Open settings', click: openSettings },
+    { label: 'Open settings', click: () => openSettings() },
+    { label: 'Downloads', click: () => openSettings('downloads') },
     { label: config.data.paused ? 'Resume controls' : 'Pause controls', click: togglePause },
     { label: 'Check for updates', click: () => checkUpdates(true) },
     { type: 'separator' },
@@ -345,6 +351,7 @@ async function runTool(toolId, appId, fromWheel = false) {
       if (!d) return { ok: false, msg: 'that tool is gone' };
       if (d.kind === 'keys') { await wait(40); sendKeys(d.keys); return { ok: true }; }
       if (d.kind === 'menu') return runMenu(d, appId);
+      if (d.kind === 'app') return runAppTool(d);
       return bridge.run(d.app || appId, d.tool || st.id, d.args || {}, d.label);
     }, wait);
     return finish(r);
@@ -365,8 +372,18 @@ async function runTool(toolId, appId, fromWheel = false) {
     return runMenu(t, appId);
   }
 
+  // HaloCut's own longer jobs (a look onto the wheel, the wedding tools): they take a moment, so the wheel closes and
+  // the small label at the bottom says how it goes
+  if (t.kind === 'app') {
+    if (fromWheel) closeWheel();
+    const r = await runAppTool(t);
+    if (!r.ok) noteProblem(appId, toolId, t.label, r.msg);
+    say(r.ok ? r.msg : `${t.label}: ${r.msg}`, r.ok ? 4500 : 7000);
+    return r;
+  }
+
   const target = t.app || appId;
-  const res = await bridge.run(target, t.tool || toolId, t.args || {}, t.label);
+  const res = await bridge.run(target, t.tool || toolId, t.args || {}, t.label, t.tool === 'pr.gradeLook' ? 60000 : undefined); // a look on many clips takes a while
   return finish(res);
 
   function finish(r) {
@@ -382,6 +399,85 @@ async function runTool(toolId, appId, fromWheel = false) {
 }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- HaloCut's own jobs (kind 'app'): run → what does it. One at a time.
+let jobRunning = '';
+const APP_JOBS = { lookSave: () => saveLook(), beatCut: (a) => beatCut(a.every), teaser: () => makeTeaser(), reel: () => makeReel() };
+async function runAppTool(t) {
+  if (!APP_JOBS[t.run]) return { ok: false, msg: `Unknown tool ${t.run}` };
+  if (!bridge.isConnected('PPRO')) return { ok: false, msg: 'Premiere Pro bridge not running: restart Premiere Pro' };
+  if (jobRunning) return { ok: false, msg: `still busy with ${jobRunning}` };
+  jobRunning = t.label;
+  try { return await APP_JOBS[t.run](t.args || {}); } catch (e) { return { ok: false, msg: e.message }; } finally { jobRunning = ''; }
+}
+
+// The grade of the clip at the playhead → a look on the wheel you use, called Look 1, 2… until you rename it
+async function saveLook() {
+  const read = await bridge.run('PPRO', 'pr.gradeRead', {}, 'Save this look', 8000);
+  if (!read.ok) return read;
+  const customs = config.data.customTools || {};
+  const m = Presets.fromGrade(Presets.nextName(customs), read.data, customs);
+  if (!m.ok) return m;
+  const all = LS.list(config.data, 'PPRO');
+  const looks = all.findIndex((l) => l.segments.some((s) => /^looks/i.test(s.name) && s.tools.length < TC.MAX_TOOLS));
+  const idx = looks >= 0 ? looks : LS.active(config.data, 'PPRO');
+  const r = Presets.place(all[idx], m.id, m.def.label, TC);
+  if (!r.ok) return r;
+  config.update({ ...LS.set(config.data, 'PPRO', idx, r.layout), customTools: { ...customs, [m.id]: m.def } });
+  delete searchCache.PPRO; // so Quick search finds it too
+  tellSettings();
+  return { ok: true, msg: `Saved "${m.def.label}" on ${r.seg}${read.data.lut ? ' (its LUT is not included)' : ''}` };
+}
+
+// The beat of the music on the timeline → { music, a } (a: HaloCut Beat's analysis), or { msg } when there is none
+async function listenToMusic(info) {
+  const music = Wedding.musicOf(info.audio);
+  if (!music) return { msg: 'Put the music (MP3, WAV…) on the timeline first' };
+  const client = path.join(extensionSource('extension'), 'client');
+  const Beat = require(path.join(client, 'beat-core.js')), Sound = require(path.join(client, 'silence.js'));
+  const ffmpeg = Downloader.findFfmpeg(path.join(app.getPath('userData'), 'bin'));
+  if (!ffmpeg) return { music, msg: 'finding the beat needs ffmpeg, and this computer has none' };
+  say(`Listening to ${music.name}…`);
+  const levels = (filter) => new Promise((resolve, reject) => Sound.readLevels(ffmpeg, music.path, music.inPoint, music.outPoint, (e, l) => (e ? reject(e) : resolve(l)), filter));
+  try {
+    const [full, low] = await Promise.all([levels(), levels('lowpass=f=150').catch(() => null)]);
+    const a = Beat.analyse(full, low);
+    return a.beats.length > 4 && isFinite(a.bpm) ? { music, a, Beat } : { music, msg: 'no clear beat in that music' };
+  } catch (e) { return { music, msg: `couldn't read the music: ${e.message}` }; }
+}
+const weddingInfo = () => bridge.run('PPRO', 'pr.weddingInfo', {}, 'Read the timeline', 20000);
+
+async function beatCut(every) {
+  const info = await weddingInfo();
+  if (!info.ok) return info;
+  if (!info.data.selected.some((c) => c.kind === 'video')) return { ok: false, msg: 'select the video clips to cut' };
+  const h = await listenToMusic(info.data);
+  if (!h.a) return { ok: false, msg: h.msg };
+  const clips = info.data.selected.filter((c) => c.id !== h.music.id); // never the music itself
+  const times = Wedding.onTimeline(h.music, h.Beat.pick(h.a, every));
+  say('Cutting…');
+  const r = await bridge.run('PPRO', 'pr.cutClipsAt', { clips, times }, 'Cut on the beat', 300000);
+  return r.ok ? { ok: true, msg: `${r.msg} · ${Math.round(h.a.bpm)} BPM` } : r;
+}
+
+async function makeTeaser() {
+  const info = await weddingInfo();
+  if (!info.ok) return info;
+  if (!Wedding.momentsOf(info.data).length) return Wedding.teaser(info.data, null); // says what to mark
+  const h = await listenToMusic(info.data);
+  if (h.music && !h.a) return { ok: false, msg: h.msg };
+  const plan = Wedding.teaser(info.data, h.a || null);
+  if (!plan.ok) return plan;
+  say('Building the teaser…');
+  const music = h.music ? { name: h.music.name, track: h.music.track, start: h.music.start, from: h.music.inPoint + plan.from } : null;
+  const r = await bridge.run('PPRO', 'pr.teaserBuild', { id: info.data.id, name: `${info.data.name} Teaser`, pieces: plan.pieces, music }, 'Teaser from markers', 600000);
+  return r.ok && plan.left ? { ...r, msg: `${r.msg} · ${plan.left} left out (too short)` } : r;
+}
+
+async function makeReel() {
+  say('Making the Reel…');
+  return bridge.run('PPRO', 'pr.reel', {}, 'Reel 9:16', 600000);
+}
 
 // Pastes text, then puts the clipboard back the way it was.
 async function typeText(text) {
@@ -496,7 +592,11 @@ async function toolCatalog(appId, ask = true) {
   const menus = await appMenus(appId, ask);
   const added = (config.data.apps || []).find((a) => a.id === appId);
   if (added) return { items: TC.build({ tools, app: appId, pack: AppWheels.commandsFor(added.bundleId), menus }), groups: TC.GROUPS, note: '', live: false };
-  return { items: TC.build({ tools, app: appId, cores, effects, fps, menus }), groups: TC.GROUPS, note, live };
+  const items = TC.build({ tools, app: appId, cores, effects, fps, menus });
+  // the looks you saved yourself, first among the looks
+  const mine = Object.entries(config.data.customTools || {}).filter(([, t]) => t.own === 'look' && t.app === appId)
+    .map(([id, t]) => ({ id, label: t.label, hint: t.hint || '', group: 'mylook', icon: 'palette', def: t }));
+  return { items: mine.concat(items), groups: TC.GROUPS, note, live };
 }
 
 // ---------------------------------------------------------------- theme for the panels
@@ -623,13 +723,22 @@ const downloads = new Set(); // links being fetched right now
 // the small label at the bottom of the screen: "Downloading the MP3 · 42%" (renderer/progress.html). It takes no clicks or keys.
 const dlJobs = new Map(); // kind + link → { what, pct }
 let progressWin = null, progressReady = false;
+// a line in that label from HaloCut's own jobs; ms: how long it stays (none: until the next one). It goes before downloads.
+let saying = '', sayTimer = null;
+function say(text, ms = 0) {
+  saying = text;
+  clearTimeout(sayTimer);
+  if (ms) sayTimer = setTimeout(() => { saying = ''; showProgress(); }, ms);
+  showProgress();
+}
 function showProgress() {
-  const label = Downloader.progressLabel([...dlJobs.values()]);
-  if (IS_MAC && tray && !config.data.paused) tray.setTitle(label && label.pct !== null ? ` ${label.pct}%` : '');
+  const job = Downloader.progressLabel([...dlJobs.values()]);
+  if (IS_MAC && tray && !config.data.paused) tray.setTitle(job && job.pct !== null ? ` ${job.pct}%` : '');
+  const label = saying ? { text: saying, pct: null } : job;
   if (!label) { if (progressWin && !progressWin.isDestroyed()) progressWin.hide(); return; }
   if (!progressWin || progressWin.isDestroyed()) {
     progressReady = false;
-    progressWin = new BrowserWindow({ width: 340, height: 70, show: false, frame: false, transparent: true, resizable: false, movable: false,
+    progressWin = new BrowserWindow({ width: 560, height: 70, show: false, frame: false, transparent: true, resizable: false, movable: false,
       focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, webPreferences: { contextIsolation: true, nodeIntegration: false } });
     progressWin.setAlwaysOnTop(true, 'screen-saver');
     progressWin.setIgnoreMouseEvents(true);
@@ -642,7 +751,7 @@ function showProgress() {
   progressWin.webContents.executeJavaScript(`set(${JSON.stringify(label.text)}, ${label.pct === null ? 'null' : label.pct})`).catch(() => {});
   if (!progressWin.isVisible()) {
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-    progressWin.setBounds({ x: Math.round(area.x + (area.width - 340) / 2), y: area.y + area.height - 90, width: 340, height: 70 });
+    progressWin.setBounds({ x: Math.round(area.x + (area.width - 560) / 2), y: area.y + area.height - 90, width: 560, height: 70 });
     progressWin.showInactive();
   }
 }
@@ -652,6 +761,23 @@ const notify = (title, body, click) => {
   if (click) n.on('click', click);
   n.show();
 };
+// The list on the Downloads page (src/download-list.js), and what is needed to stop the ones running: id → cancel()
+let dlList = null;
+const dlCancel = new Map();
+let dlTold = 0;
+// percent: told to the page at most 4 times a second; anything else at once
+function tellDownloads(quiet = false) {
+  if (!settingsWin || settingsWin.isDestroyed() || (quiet && Date.now() - dlTold < 250)) return;
+  dlTold = Date.now();
+  settingsWin.webContents.send('downloads', dlList.view());
+}
+function tellSettings() { if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send('config', { config: config.data, tools: allTools() }); }
+function stopDownload(id) {
+  const d = dlList.get(id), cancel = dlCancel.get(id);
+  if (!d || d.status !== 'running' || !cancel) return { ok: false, msg: 'that one is not running' };
+  cancel();
+  return { ok: true, msg: 'Stopping the download' };
+}
 async function startDownload(kind, link) {
   const what = kind === 'audio' ? 'MP3' : 'video', site = Downloader.siteOf(link);
   const no = Downloader.blocked(link);
@@ -662,6 +788,10 @@ async function startDownload(kind, link) {
   const key = kind + link;
   dlJobs.set(key, { what, pct: null });
   showProgress();
+  const entry = dlList.start(kind, link, site);
+  let cancelled = false, cancelRun = null;
+  dlCancel.set(entry.id, () => { cancelled = true; if (cancelRun) cancelRun(); });
+  tellDownloads();
   // the rest goes on while you edit; the notification says how it went
   (async () => {
     let r;
@@ -675,13 +805,19 @@ async function startDownload(kind, link) {
         projectPath = (pr && pr.ok && pr.data && pr.data.path) || '';
       }
       const dir = Downloader.folderFor({ dir: set.dir, projectPath, downloads: app.getPath('downloads') });
-      const onProgress = (pct) => { const j = dlJobs.get(key); if (j && j.pct !== pct) { j.pct = pct; showProgress(); } };
-      r = await Downloader.run({ tool, kind, link, dir, ffmpeg, onProgress });
+      const onProgress = (pct) => { const j = dlJobs.get(key); if (j && j.pct !== pct) { j.pct = pct; entry.pct = pct; showProgress(); tellDownloads(true); } };
+      const tmp = path.join(app.getPath('temp'), `halocut-dl-${entry.id}`);
+      r = cancelled ? { ok: false, cancelled: true, msg: 'Stopped' }
+        : await Downloader.run({ tool, kind, link, dir, ffmpeg, tmp, onProgress, onStart: (c) => { cancelRun = c; } });
       if (r.ok && kind === 'audio' && !ffmpeg && !/\.mp3$/i.test(r.file)) r.note = 'Saved as it came (not MP3): this computer has no ffmpeg to convert it.';
     } catch (e) { r = { ok: false, msg: e.message }; }
     downloads.delete(kind + link);
     dlJobs.delete(key);
+    dlCancel.delete(entry.id);
     showProgress();
+    dlList.set(entry.id, r.ok ? { status: 'done', pct: 100, file: r.file, msg: r.note || '' } : { status: r.cancelled ? 'stopped' : 'failed', pct: null, msg: r.cancelled ? '' : r.msg });
+    tellDownloads();
+    if (r.cancelled) return;
     if (!r.ok) { notify(`${PRODUCT}: download failed`, `${site}: ${r.msg}`); return; }
     let where = '';
     if (set.import !== false && bridge.isConnected('PPRO')) {
@@ -714,9 +850,10 @@ async function runSearchPick({ id, query }) {
   try {
     if (def.kind === 'keys') { await wait(80); sendKeys(def.keys); r = { ok: true, msg: it.label }; }
     else if (def.kind === 'menu') { await wait(80); r = await runMenu(def, appId); }
+    else if (def.kind === 'app') r = await runTool(it.id, appId);
     else r = await bridge.run(def.app || appId, def.tool || it.id, def.args || {}, def.label || it.label, 20000);
   } catch (e) { r = { ok: false, msg: e.message }; }
-  if (!r.ok) { noteProblem(appId, it.id, it.label, r.msg); openSearch(appId, { error: `${it.label}: ${r.msg}`, query }); }
+  if (!r.ok) { if (def.kind !== 'app') noteProblem(appId, it.id, it.label, r.msg); openSearch(appId, { error: `${it.label}: ${r.msg}`, query }); }
   return r;
 }
 
@@ -984,6 +1121,33 @@ function wireIpc() {
       shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${pane}`);
     }
   });
+  // Downloads page
+  ipcMain.handle('settings:downloads', () => dlList.view());
+  ipcMain.handle('settings:dlStart', async (_e, kind, text) => {
+    const link = Downloader.linkOf(text);
+    if (!link) return { ok: false, msg: 'That is not a link' };
+    return startDownload(kind === 'audio' ? 'audio' : 'video', link);
+  });
+  ipcMain.handle('settings:dlStop', (_e, id) => stopDownload(id));
+  ipcMain.handle('settings:dlAgain', (_e, id) => { const d = dlList.get(id); return d ? startDownload(d.kind, d.link) : { ok: false, msg: 'That one is gone from the list' }; });
+  ipcMain.handle('settings:dlShow', (_e, id) => {
+    const d = dlList.get(id);
+    if (!d || !d.file || !fs.existsSync(d.file)) return { ok: false, msg: 'The file was moved or deleted' };
+    shell.showItemInFolder(d.file);
+    return { ok: true, msg: '' };
+  });
+  ipcMain.handle('settings:dlRemove', (_e, id) => { if (id) dlList.remove(id); else dlList.clear(); tellDownloads(); return dlList.view(); });
+  // pick a folder for every download; auto: back to "beside the open project"
+  ipcMain.handle('settings:dlFolder', async (_e, auto) => {
+    let dir = '';
+    if (!auto) {
+      const r = await dialog.showOpenDialog(settingsWin, { title: 'Folder for downloads', defaultPath: (config.data.download || {}).dir || app.getPath('downloads'), properties: ['openDirectory', 'createDirectory'] });
+      if (r.canceled || !r.filePaths.length) return { ok: false, msg: 'Folder not changed' };
+      dir = r.filePaths[0];
+    }
+    config.update({ download: { ...(config.data.download || {}), dir } });
+    return { ok: true, msg: dir ? `Downloads go to ${path.basename(dir)}` : 'Downloads go beside the open project', config: config.data };
+  });
   ipcMain.handle('settings:openConfig', () => shell.showItemInFolder(config.file));
   // General page
   ipcMain.handle('settings:loginItem', (_e, on) => {
@@ -1081,6 +1245,7 @@ app.whenReady().then(() => {
   if (IS_MAC) app.dock.hide();
   carryOverSettings();
   config = new Config(app.getPath('userData'));
+  dlList = new DownloadList(app.getPath('userData'));
   bridge = new Bridge();
   bridge.on('change', () => {
     pushStatus();
@@ -1103,7 +1268,7 @@ app.whenReady().then(() => {
   if (IS_MAC) trayIcon.setTemplateImage(true);
   tray = new Tray(trayIcon);
   tray.setToolTip(PRODUCT);
-  if (!IS_MAC) tray.on('click', openSettings);
+  if (!IS_MAC) tray.on('click', () => openSettings());
   updateTray();
 
   const appsHelper = helperFile('ew-apps');
@@ -1123,9 +1288,10 @@ app.whenReady().then(() => {
   setInterval(() => checkUpdates(), UPDATE_EVERY);
 });
 
-app.on('second-instance', openSettings);
+app.on('second-instance', () => openSettings());
 app.on('window-all-closed', (e) => e.preventDefault()); // keep running in the tray
 app.on('before-quit', () => {
+  dlCancel.forEach((cancel) => { try { cancel(); } catch { /* already gone */ } }); // nothing keeps downloading on its own
   try { input && input.stop(); } catch { /* already stopped */ }
   if (apps) apps.stop();
 });

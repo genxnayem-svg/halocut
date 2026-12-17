@@ -46,7 +46,7 @@ assert.ok(QS.rank(items, '').length <= 80, 'a short list when nothing is typed')
 
 // tabs only for what there is (After Effects has no effect list)
 assert.deepStrictEqual(QS.tabsFor(TC.build({ tools, app: 'AEFT' })).map((t) => t.id), ['all', 'halocut']);
-assert.deepStrictEqual(QS.tabsFor(items).map((t) => t.id), ['all', 'effects', 'transitions', 'audio', 'premiere', 'halocut']);
+assert.deepStrictEqual(QS.tabsFor(items).map((t) => t.id), ['all', 'effects', 'transitions', 'audio', 'looks', 'premiere', 'halocut']);
 
 // the window sits across the middle of the screen with the pointer, a little high
 assert.deepStrictEqual(QS.place({ x: 1920, y: 0, width: 2560, height: 1440 }, { width: 640, height: 470 }), { x: 2880, y: 288, width: 640, height: 470 });

@@ -2035,9 +2035,12 @@
   var LUMETRI = {
     temperature: ["Temperature"], tint: ["Tint"], exposure: ["Exposure"], contrast: ["Contrast"], highlights: ["Highlights"],
     shadows: ["Shadows"], whites: ["Whites"], blacks: ["Blacks"], saturation: ["Saturation"], vibrance: ["Vibrance"],
-    faded: ["Faded Film"], vignette: ["Amount", "Vignette"]
+    faded: ["Faded Film"], vignette: ["Amount", "Vignette"],
+    intensity: ["Intensity", "Creative"], sharpen: ["Sharpen", "Creative"], creativeSaturation: ["Saturation", "Creative"], tintBalance: ["Tint Balance", "Creative"],
+    midpoint: ["Midpoint", "Vignette"], roundness: ["Roundness", "Vignette"], feather: ["Feather", "Vignette"]
   };
-  var LUMETRI_NEUTRAL = { temperature: 0, tint: 0, exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, saturation: 100, vibrance: 0, faded: 0, vignette: 0 };
+  var LUMETRI_NEUTRAL = { temperature: 0, tint: 0, exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, saturation: 100, vibrance: 0, faded: 0, vignette: 0,
+    intensity: 100, sharpen: 0, creativeSaturation: 100, tintBalance: 0, midpoint: 50, roundness: 0, feather: 50 };
 
   function lumetri(item, add) {
     var c = component(item, "AE.ADBE Lumetri", "Lumetri Color");
@@ -2058,6 +2061,17 @@
     return null;
   }
 
+  // A LUT on the clip (Input LUT, or a Look in Creative). Scripts can't carry one to another clip, so a saved look says so.
+  function hasLut(c) {
+    var want = { "Input LUT": 0, "Look": 1 };
+    for (var i = 0; i < c.properties.numItems; i++) {
+      var p = c.properties[i];
+      if (want[p.displayName] === undefined) continue;
+      try { var v = p.getValue(); if (typeof v === "number" && v > want[p.displayName]) return true; } catch (e) {}
+    }
+    return false;
+  }
+
   function readGrade(c) {
     var out = {};
     for (var k in LUMETRI) {
@@ -2074,7 +2088,7 @@
     var s = seq(), here = clipHere(s), list = clipsToFrame(s), ids = [];
     for (var i = 0; i < list.length; i++) ids.push(list[i].nodeId);
     if (!here) return EW.ok("No clip at the playhead", { here: null, ids: ids, values: {}, had: false });
-    var c = lumetri(here, false), vals = c ? readGrade(c) : {}, keyed = [];
+    var c = lumetri(here, false), vals = c ? readGrade(c) : {}, keyed = [], lut = c ? hasLut(c) : false;
     if (c && a.neutral) {
       for (var k in vals) {
         var p = lumetriProp(c, k);
@@ -2082,7 +2096,7 @@
         p.setValue(LUMETRI_NEUTRAL[k], true);
       }
     }
-    return EW.ok(here.name, { here: { id: here.nodeId, name: here.name }, ids: ids, values: vals, had: !!c, keyed: keyed });
+    return EW.ok(here.name, { here: { id: here.nodeId, name: here.name }, ids: ids, values: vals, had: !!c, keyed: keyed, lut: lut });
   };
 
   // args: { ids, values, add }: the values into each clip's Lumetri Color, adding one where there is none (unless add is false)
@@ -2098,7 +2112,9 @@
         var p = lumetriProp(c, k);
         if (!p) { missing[k] = true; continue; }
         if (p.isTimeVarying()) { keyed++; continue; }
-        p.setValue(a.values[k], true);
+        var same = false; // already there: nothing to set, which keeps a look on many clips quick
+        try { same = Math.abs(p.getValue() - a.values[k]) < 1e-4; } catch (e) {}
+        if (!same) p.setValue(a.values[k], true);
       }
       n++;
     }
@@ -2114,6 +2130,150 @@
     for (var i = 0; i < list.length; i++) ids.push(list[i].nodeId);
     if (!ids.length) return EW.fail("Select clips, or park the playhead on one");
     return T["pr.gradeApply"]({ ids: ids, values: a.values });
+  };
+
+  // ---- Wedding tools: cut on the beat, teaser, 9:16 Reel (planned in desktop/src/wedding.js) ------------------
+
+  function sameClip(a, b) { return a.nodeId === b.nodeId; }
+
+  // What the planner needs: the sound files on the timeline, the selected clips, and the moments picked for a teaser
+  // (the sequence markers), each with the stretch of the topmost clip under it.
+  T["pr.weddingInfo"] = function () {
+    var s = seq(), items = allItems(s), sel = s.getSelection(), audio = [], picked = [], marks = [];
+    function isSel(it) { for (var i = 0; i < sel.length; i++) if (sameClip(sel[i], it)) return true; return false; }
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i].item, on = isSel(it);
+      if (on) picked.push({ id: it.nodeId, kind: items[i].kind, track: items[i].track, start: it.start.seconds, end: it.end.seconds });
+      if (items[i].kind !== "audio" || !it.projectItem) continue;
+      var path = "";
+      try { path = it.projectItem.getMediaPath(); } catch (e) {}
+      if (path) audio.push({ id: it.nodeId, name: it.name, path: path, track: items[i].track, start: it.start.seconds, end: it.end.seconds,
+        inPoint: it.inPoint.seconds, outPoint: it.outPoint.seconds, selected: on });
+    }
+    function under(t) {
+      for (var v = s.videoTracks.numTracks - 1; v >= 0; v--) {
+        var cl = s.videoTracks[v].clips;
+        for (var c = 0; c < cl.numItems; c++) if (!isOverlay(cl[c]) && cl[c].start.seconds <= t + 0.0005 && cl[c].end.seconds > t + 0.0005) return [cl[c].start.seconds, cl[c].end.seconds];
+      }
+      return null;
+    }
+    eachMarker(s, function (m) {
+      if (/HaloCut beat/.test(m.comments || "")) return; // Beat's own markers are not moments
+      marks.push({ start: m.start.seconds, end: m.end.seconds, name: m.name || "", clip: under(m.start.seconds) });
+    });
+    return EW.ok(s.name, { name: s.name, id: s.sequenceID, fd: s.getSettings().videoFrameRate.seconds || 0.04, end: sequenceEnd(s), audio: audio, selected: picked, markers: marks });
+  };
+
+  // Cuts only the clips given, at the times that fall inside them. args: { clips: [{ kind, track, start, end }], times }
+  T["pr.cutClipsAt"] = function (a) {
+    var s = seq(), q = qeSeq(), before = s.getPlayerPosition().ticks, fd = s.getSettings().videoFrameRate.seconds || 0.04, n = 0;
+    for (var t = 0; t < a.times.length; t++) {
+      var at = frameSnap(s, a.times[t]), tc = null, hit = false;
+      for (var c = 0; c < a.clips.length; c++) {
+        var cl = a.clips[c];
+        if (at < cl.start + fd * 0.9 || at > cl.end - fd * 0.9) continue;
+        var tr = (cl.kind === "video" ? s.videoTracks : s.audioTracks)[cl.track];
+        if (!tr || (tr.isLocked && tr.isLocked())) continue;
+        if (!tc) tc = timecodeAt(s, q, at);
+        qeTrack(q, cl.kind, cl.track).razor(tc);
+        hit = true;
+      }
+      if (hit) n++;
+    }
+    s.setPlayerPosition(before);
+    return n ? EW.ok("Cut on " + plural(n, "beat")) : EW.fail("No beat falls inside the selected clips");
+  };
+
+  // A copy of the open sequence, opened and checked to be the one in front, so nothing after this can touch the original.
+  function workCopy(name) {
+    var s = seq(), srcId = s.sequenceID, before = {}, list = app.project.sequences, copy = null;
+    for (var i = 0; i < list.numSequences; i++) before[list[i].sequenceID] = 1;
+    if (!s.clone()) throw new Error("Premiere would not copy the sequence, nothing changed");
+    for (var j = 0; j < list.numSequences; j++) if (!before[list[j].sequenceID]) copy = list[j];
+    if (!copy) throw new Error("Could not find the copy of the sequence, nothing changed");
+    try { copy.name = name; } catch (e) {}
+    app.project.openSequence(copy.sequenceID);
+    var act = app.project.activeSequence;
+    if (!act || act.sequenceID !== copy.sequenceID || act.sequenceID === srcId) throw new Error("Made a copy, but Premiere didn't open it. Your sequence is unchanged");
+    for (var t = 0; t < act.videoTracks.numTracks; t++) try { if (act.videoTracks[t].isLocked()) act.videoTracks[t].setLocked(0); } catch (e1) {}
+    for (var u = 0; u < act.audioTracks.numTracks; u++) try { if (act.audioTracks[u].isLocked()) act.audioTracks[u].setLocked(0); } catch (e2) {}
+    return act;
+  }
+
+  // args: { id, name, pieces: [{ start, end }], music: { name, track, start, from } | null }
+  // Keeps only the pieces (effects, grades and speed stay as they are), closes them up and lays the music under it all.
+  T["pr.teaserBuild"] = function (a) {
+    if (seq().sequenceID !== a.id) return EW.fail("The open sequence changed: try again");
+    var s = workCopy(a.name), end = sequenceEnd(s), music = null, total = 0, cursor = 0, holes = [];
+    if (a.music) {
+      var mt = s.audioTracks[a.music.track];
+      for (var c = 0; mt && c < mt.clips.numItems; c++) {
+        if (mt.clips[c].name === a.music.name && Math.abs(mt.clips[c].start.seconds - a.music.start) < 0.01) music = mt.clips[c].projectItem;
+      }
+      if (!music) return EW.fail("Could not find the music in the copy. Your sequence is unchanged");
+      for (var m = mt.clips.numItems - 1; m >= 0; m--) if (mt.clips[m].projectItem && mt.clips[m].projectItem.nodeId === music.nodeId) mt.clips[m].remove(false, false);
+    }
+    for (var p = 0; p < a.pieces.length; p++) {
+      if (a.pieces[p].start - cursor > 0.001) holes.push({ start: cursor, end: a.pieces[p].start });
+      cursor = a.pieces[p].end;
+      total += a.pieces[p].end - a.pieces[p].start;
+    }
+    if (end - cursor > 0.001) holes.push({ start: cursor, end: end });
+    if (holes.length) {
+      var r = T["pr.studioCut"]({ regions: holes });
+      if (!r.ok) return r;
+    }
+    if (music) {
+      var tr = null;
+      for (var k = -1; k < s.audioTracks.numTracks && !tr; k++) { // its own track when it is free now, else the first empty one
+        var cand = s.audioTracks[k < 0 ? a.music.track : k];
+        if (cand.clips.numItems === 0) tr = cand;
+      }
+      if (!tr) return EW.fail("Made “" + s.name + "” without music: it needs an empty audio track");
+      var pIn = music.getInPoint().seconds, pOut = music.getOutPoint().seconds;
+      music.setInPoint(a.music.from, 4);
+      music.setOutPoint(a.music.from + total, 4);
+      tr.overwriteClip(music, 0);
+      music.setInPoint(pIn, 4); music.setOutPoint(pOut, 4);
+    }
+    var old = eachMarker(s, function () {}); // the copy's markers point at places that moved
+    for (var d = old.length - 1; d >= 0; d--) try { s.markers.deleteMarker(old[d]); } catch (e) {}
+    s.setPlayerPosition("0");
+    return EW.ok("“" + s.name + "” · " + plural(a.pieces.length, "moment") + ", " + (Math.round(total * 10) / 10) + " s" + (music ? ", on the beat" : "") + ". Original unchanged", { seconds: total });
+  };
+
+  // A 9:16 copy of the open sequence. Premiere's own Auto Reframe follows the people; without it the middle is kept.
+  T["pr.reel"] = function () {
+    var s = seq(), id = s.sequenceID, w = s.frameSizeHorizontal, h = s.frameSizeVertical, name = s.name + " Reel 9x16";
+    if (w / h < 0.57) return EW.fail("This sequence is already tall");
+    if (sequenceEnd(s) < 0.02) return EW.fail("The sequence is empty");
+    var made = null;
+    try { if (s.autoReframeSequence) made = s.autoReframeSequence(9, 16, "default", name, false); } catch (e) { made = null; }
+    if (made && made.sequenceID && made.sequenceID !== id) {
+      try { app.project.openSequence(made.sequenceID); } catch (e1) {}
+      return EW.ok("“" + made.name + "” made with Auto Reframe. Check your titles");
+    }
+    var c = workCopy(name), st = c.getSettings(), W = 1080, H = 1920;
+    st.videoFrameWidth = W; st.videoFrameHeight = H;
+    c.setSettings(st);
+    if (c.frameSizeHorizontal !== W || c.frameSizeVertical !== H) return EW.fail("Made a copy, but Premiere would not change its size. Your sequence is unchanged");
+    var k = Math.max(W / w, H / h), n = 0;
+    function place(p) { return [0.5 + (p[0] - 0.5) * w * k / W, 0.5 + (p[1] - 0.5) * h * k / H]; }
+    function size(v) { return Math.round(v * k * 100) / 100; }
+    function change(prop, fn) {
+      if (!prop.isTimeVarying()) { prop.setValue(fn(prop.getValue()), true); return; }
+      var keys = prop.getKeys();
+      for (var i = 0; i < keys.length; i++) prop.setValueAtKey(keys[i], fn(prop.getValueAtKey(keys[i])), i === keys.length - 1);
+    }
+    for (var t = 0; t < c.videoTracks.numTracks; t++) {
+      var cl = c.videoTracks[t].clips;
+      for (var i = 0; i < cl.numItems; i++) {
+        var mo = component(cl[i], "AE.ADBE Motion", "Motion");
+        if (!mo) continue;
+        change(mo.properties[0], place); change(mo.properties[1], size); n++;
+      }
+    }
+    return EW.ok("“" + c.name + "” · 1080×1920, " + plural(n, "clip") + " filling the frame from the middle. Check your titles");
   };
 
   // ---- Studio: safe-zone guides --------------------------------------------

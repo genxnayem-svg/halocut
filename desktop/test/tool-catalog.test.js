@@ -24,16 +24,24 @@ assert.strictEqual(by('custom.PPRO.key:mod+k').label, 'Add Edit');
 assert.ok(by('custom.PPRO.fx:Twirl') && by('custom.PPRO.afx:DeNoise').group === 'audio' && by('custom.PPRO.tr:Iris Round').group === 'transitions');
 assert.deepStrictEqual(by('custom.PPRO.tr:Iris Round').def, { label: 'Iris Round', hint: 'On the selected clips', icon: 'transition', kind: 'bridge', app: 'PPRO', tool: 'pr.transition', args: { name: 'Iris Round', seconds: 1 } });
 assert.ok(!by('custom.PPRO.tr:Dip to Black') && !by('custom.PPRO.tr:Cross Dissolve') && by('pr.tr.dipBlack'), "HaloCut's own Dip to Black and Cross Dissolve aren't listed twice");
-assert.strictEqual(by('custom.PPRO.grade:warm').def.tool, 'pr.gradeLook');
+// the ready-made looks are HaloCut's own tools now: listed once, under Looks
+assert.strictEqual(pr.filter((i) => i.label === 'Warm').length, 1);
+assert.strictEqual(by('pr.look.warm').group, 'looks');
+{
+  const { tools: own } = require('../src/tools'), G = require('../../extension/client/grade-core');
+  for (const l of G.LOOKS) assert.deepStrictEqual(own[`pr.look.${l.id}`].args.values, G.look(l.id), `${l.name}: the same values as HaloCut Grade`);
+}
 assert.ok(inGroup('looks').some((i) => i.id.startsWith('custom.PPRO.motion:')) && pr.some((i) => i.id.startsWith('custom.PPRO.cut:')));
 assert.ok(by('custom.PPRO.cmd:closeGapHere') || by('custom.PPRO.cmd:gapHere'), 'HaloCut commands too');
 assert.ok(!by('custom.PPRO.fx:Gaussian Blur') && by('pr.fx.blur'), "HaloCut's own Gaussian Blur isn't listed twice");
 assert.ok(!pr.some((i) => i.def && i.def.tool === 'pr.punchIn' && JSON.stringify(i.def.args) === '{"factor":1.2}'), 'nor its Punch in');
 assert.ok(!pr.some((i) => i.id.startsWith('ae.')), 'no After Effects tools on the Premiere wheel');
+const mainJs = require('fs').readFileSync(require('path').join(__dirname, '../src/main.js'), 'utf8');
 for (const it of pr) {
   const d = it.def || tools[it.id];
   assert.ok(d && d.label && it.label && it.icon, it.id);
   if (d.kind === 'bridge') assert.ok(jsx.includes(`T["${d.tool || it.id}"]`), `${it.id} → ${d.tool || it.id} exists in Premiere`);
+  else if (d.kind === 'app') assert.ok(new RegExp(`APP_JOBS = .*\\b${d.run}:`).test(mainJs), `${it.id}: the app knows how to run it`);
   else if (d.kind === 'menu') {
     assert.ok(Array.isArray(d.path) && d.path.length >= 2 && d.path.every((x) => typeof x === 'string' && x), `${it.id}: a place in the menus`);
     assert.ok(d.keys === undefined || T.cleanKeys(d.keys) === d.keys, `${it.id}: its shortcut, when it has one`);

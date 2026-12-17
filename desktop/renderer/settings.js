@@ -75,6 +75,7 @@
     if (apps && !apps.includes(currentApp)) setApp(apps[0]);
     showTabsFor(apps);
     if (p === 'practice') Practice.render();
+    if (p === 'downloads') loadDownloads();
     if (p === 'devices') renderDevices();
     if (p === 'appearance') { lookLayout = null; renderAppearance(); } // the wheel as it is now
     if (p === 'orbit') { loadOrbit(); loadOrbitApps(); }
@@ -1236,6 +1237,100 @@
     toast(res.msg, res.ok);
   });
 
+  // ------------------------------------------------------------ Downloads page
+  let dls = [];
+  const dlAgo = (t) => {
+    const m = Math.round((Date.now() - t) / 60000);
+    return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 60 * 24 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString();
+  };
+  async function loadDownloads() {
+    const got = await window.ew.invoke('settings:downloads');
+    showDownloads(Array.isArray(got) ? got : []);
+    renderDlFolder();
+  }
+  function renderDlFolder() {
+    const d = data.config.download || {};
+    $('dlFolderNote').textContent = d.dir || 'A "HaloCut Downloads" folder beside the open Premiere project. With no saved project open: Downloads/HaloCut';
+    $('dlAuto').disabled = !d.dir;
+    $('dlImport').checked = d.import !== false;
+  }
+  // a progress tick changes only the bar and the words, so a button under the pointer stays the same button
+  function showDownloads(list) {
+    const same = list.length === dls.length && list.every((d, i) => d.id === dls[i].id && d.status === dls[i].status && d.there === dls[i].there);
+    dls = list;
+    const box = $('dlList');
+    if (!same || !box.children.length) {
+      box.innerHTML = list.length ? '' : '<div class="pk-empty">Nothing downloaded yet.</div>';
+      list.forEach((d) => {
+        const row = document.createElement('div');
+        row.className = `dl-row ${d.status}`;
+        row.innerHTML = `${icon(d.kind === 'audio' ? 'gain' : 'play')}<div class="dl-main"><b></b><small></small>${d.status === 'running' ? '<div class="dl-bar"><i></i></div>' : ''}</div><div class="dl-btns"></div>`;
+        const btns = row.querySelector('.dl-btns');
+        const add = (label, channel, title) => {
+          const b = document.createElement('button');
+          b.className = 'btn small'; b.textContent = label; b.title = title;
+          b.addEventListener('click', async () => {
+            const r = await window.ew.invoke(channel, d.id);
+            if (channel === 'settings:dlRemove') { if (Array.isArray(r)) showDownloads(r); return; }
+            if (r && r.msg) toast(r.msg, r.ok);
+          });
+          btns.append(b);
+        };
+        if (d.status === 'running') add('Stop', 'settings:dlStop', 'Stop this download');
+        else {
+          if (d.there) add(MAC ? 'Show in Finder' : 'Show in folder', 'settings:dlShow', 'Open the folder it is in');
+          else add(d.status === 'done' ? 'Download again' : 'Try again', 'settings:dlAgain', d.link);
+          add('Remove', 'settings:dlRemove', 'Take it off this list. The file stays.');
+        }
+        box.append(row);
+      });
+    }
+    list.forEach((d, i) => {
+      const row = box.children[i];
+      const kind = d.kind === 'audio' ? 'MP3' : 'Video';
+      row.querySelector('b').textContent = d.name || d.link.replace(/^https?:\/\/(www\.)?/, '');
+      const state = d.status === 'running' ? (d.pct === null ? 'Starting…' : d.pct === 100 ? 'Finishing…' : `${d.pct}%`)
+        : d.status === 'failed' ? `Failed: ${d.msg}` : d.status === 'stopped' ? (d.msg ? `Stopped: ${d.msg}` : 'Stopped') : d.there ? (d.msg || 'Done') : 'The file was moved or deleted';
+      row.querySelector('small').textContent = [state, `${d.site} ${kind}`, dlAgo(d.at)].join(' · ');
+      row.title = d.file || d.link;
+      const bar = row.querySelector('.dl-bar i');
+      if (bar) bar.style.width = `${d.pct || 0}%`;
+    });
+    const n = list.filter((d) => d.status === 'running').length;
+    $('dlCount').textContent = n ? `${n} downloading` : '';
+    $('dlClear').disabled = !list.some((d) => d.status !== 'running');
+  }
+  async function dlStart(kind) {
+    const link = $('dlLink').value.trim();
+    if (!link) { toast('Paste a link first', false); return; }
+    const r = await window.ew.invoke('settings:dlStart', kind, link);
+    toast(r.msg, r.ok);
+    if (r.ok) $('dlLink').value = '';
+  }
+  $('dlVideo').addEventListener('click', () => dlStart('video'));
+  $('dlAudio').addEventListener('click', () => dlStart('audio'));
+  $('dlLink').addEventListener('keydown', (e) => { if (e.key === 'Enter') dlStart('video'); });
+  $('dlClear').addEventListener('click', async () => { const r = await window.ew.invoke('settings:dlRemove', ''); if (Array.isArray(r)) showDownloads(r); });
+  const dlFolder = async (auto) => {
+    const r = await window.ew.invoke('settings:dlFolder', auto);
+    toast(r.msg, r.ok);
+    if (r.config) data.config = r.config;
+    renderDlFolder();
+  };
+  $('dlPick').addEventListener('click', () => dlFolder(false));
+  $('dlAuto').addEventListener('click', () => dlFolder(true));
+  $('dlImport').addEventListener('change', (e) => save({ download: { ...(data.config.download || {}), import: e.target.checked } }));
+  window.ew.on('downloads', showDownloads);
+  window.ew.on('page', (p) => go(p));
+  // the app changed the settings itself (a look saved from the wheel): show them, and never save over them with old ones
+  window.ew.on('config', async (c) => {
+    data.config = c.config; data.tools = c.tools;
+    if (currentApp === 'other') return;
+    PK.items = [];
+    layout = await window.ew.invoke('settings:layout', currentApp, layoutIdx);
+    drawPreview(); renderSegments();
+  });
+
   window.ew.on('status', renderStatus);
 
   // ------------------------------------------------------------ first paint
@@ -1259,5 +1354,5 @@
   renderShortcuts();
   renderStatus(data.status);
   Practice.mount($('timeline'));
-  go('wheel');
+  go(location.hash === '#downloads' ? 'downloads' : 'wheel');
 })();

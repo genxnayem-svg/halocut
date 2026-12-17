@@ -22,6 +22,7 @@
       <button data-page="wheel" class="on"><i data-icon="wheel"></i>Tool wheel</button>
       <button data-page="practice"><i data-icon="play"></i>Practice</button>
       <button data-page="shortcuts"><i data-icon="list"></i>Shortcuts</button>
+      <button data-page="downloads"><i data-icon="download"></i>Downloads</button>
       <button data-page="appearance"><i data-icon="palette"></i>Appearance</button>
       <button data-page="general"><i data-icon="sliders"></i>General</button>
       <button data-page="setup"><i data-icon="help"></i>Setup &amp; help</button>
@@ -369,6 +370,35 @@
         </div>
       </section>
 
+      <!-- Downloads -->
+      <section class="page" id="page-downloads" hidden>
+        <div class="grid two">
+          <div class="card">
+            <div class="card-head"><div><h2>Downloads</h2><p class="muted">Paste a link here, or into Quick search in Premiere.</p></div></div>
+            <div class="dl-new">
+              <input type="text" id="dlLink" placeholder="https://…" autocomplete="off" spellcheck="false" aria-label="Link to download">
+              <button class="btn primary" id="dlVideo">Video</button>
+              <button class="btn" id="dlAudio">MP3</button>
+            </div>
+            <div class="dl-list" id="dlList"></div>
+            <div class="dl-foot"><span class="muted small" id="dlCount"></span><button class="btn small" id="dlClear">Clear the list</button></div>
+          </div>
+          <div class="card">
+            <h3>Where they go</h3>
+            <div class="row"><label>Folder<small id="dlFolderNote"></small></label></div>
+            <div class="gen-btns">
+              <button class="btn" id="dlPick">Choose a folder…</button>
+              <button class="btn" id="dlAuto">Beside the project</button>
+            </div>
+            <div class="row">
+              <label>Add to the open Premiere project<small>In a bin called HaloCut Downloads</small></label>
+              <label class="switch"><input type="checkbox" id="dlImport"><span></span></label>
+            </div>
+            <p class="muted small">For your own uploads, files a client gave you and material you have a licence for. Clearing the list keeps the files.</p>
+          </div>
+        </div>
+      </section>
+
       <!-- Setup -->
       <section class="page" id="page-setup" hidden>
         <div class="grid two">
@@ -437,7 +467,7 @@
       <div class="picker-keys picker-macro" id="pickerLook" hidden>
         <label>Look name<input type="text" id="lkName" maxlength="24" placeholder="e.g. Warm wedding"></label>
         <button class="btn primary small" id="lkAdd">Save from clip</button>
-        <div class="mc-steps"><span class="mc-hint">In Premiere Pro, park the playhead on a clip you graded with Lumetri Color, then click Save from clip. The look goes on the wheel; picking it there puts the same colour on the selected clips.</span></div>
+        <div class="mc-steps"><span class="mc-hint">In Premiere Pro, park the playhead on a clip you graded with Lumetri Color, then click Save from clip. The look goes on the wheel; picking it there puts the same colour on the selected clips. On the wheel itself, Save this look does this in one click. A look holds the sliders of Basic Correction, Creative and Vignette, not curves, colour wheels or a LUT.</span></div>
       </div>
       <div class="picker-keys picker-macro" id="pickerMacro" hidden>
         <label>Macro name<input type="text" id="mcName" maxlength="24" placeholder="e.g. Cut and close"></label>

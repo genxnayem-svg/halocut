@@ -119,7 +119,7 @@
     for (const id of Object.keys(src.tools)) {
       const t = src.tools[id];
       if (t.app && t.app !== src.app) continue;
-      push({ id, label: t.label, hint: t.hint || (t.kind === 'keys' ? keysLabel(t.keys) : ''), group: 'halocut', icon: t.icon || t.listIcon || 'dot', tint: t.tint, def: null });
+      push({ id, label: t.label, hint: t.hint || (t.kind === 'keys' ? keysLabel(t.keys) : ''), group: t.group || 'halocut', icon: t.icon || t.listIcon || 'dot', tint: t.tint, def: null });
       if (t.kind === 'bridge') { builtIn[(t.tool || id) + JSON.stringify(t.args || {})] = 1; builtIn[(t.tool || id) + '|' + t.label.toLowerCase()] = 1; }
     }
     // an app added in Settings: its default shortcuts, when HaloCut knows them ([name, keys, icon])

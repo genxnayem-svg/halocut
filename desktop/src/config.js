@@ -1,7 +1,7 @@
 // Settings stored as JSON in the app's user-data folder.
 const fs = require('fs');
 const path = require('path');
-const { layouts, previousLayouts, extraLayouts } = require('./tools');
+const { layouts, previousLayouts, extraLayouts, WEDDING, LOOKS } = require('./tools');
 
 // Same segments, in the same order, with the same tools
 function sameLayout(a, b) {
@@ -44,7 +44,7 @@ const defaults = () => ({
   // A link pasted into Quick search is downloaded: dir '' = beside the open project, else Downloads/HaloCut · import: also into the open Premiere project
   download: { dir: '', import: true },
   // one-time changes to saved wheels that have been made (a new install starts with them all)
-  upgrades: { removeAttributes: true },
+  upgrades: { removeAttributes: true, looks: true },
   search: { triggers: [{ kind: 'key', name: 'Space', mods: ['alt'], delayMs: 0 }, null], recent: [] },
   // Per-app mouse buttons. Actions: { type: "none" } | { type: "tool", id } | { type: "keys", keys } | { type: "wheel" }
   profiles: {
@@ -103,7 +103,16 @@ class Config {
         }
       }
     }
-    this.data.upgrades = { ...(had || {}), removeAttributes: true };
+    // 0.2.12: the Looks segment, and the wedding tools on Sequence, join the first Premiere wheel where there is room
+    // (once; take them off and they stay off)
+    const first = this.data.layouts.PPRO;
+    if (had && !had.looks && first) {
+      const on = JSON.stringify(first.segments);
+      if (!on.includes('"pr.lookSave"') && first.segments.length < 10) first.segments.push({ name: 'Looks', icon: 'palette', color: '#f2b63c', main: 'pr.lookSave', tools: LOOKS.slice() });
+      const sq = first.segments.find((s) => s.name === 'Sequence');
+      if (sq) WEDDING.forEach((id) => { if (!on.includes(`"${id}"`) && sq.tools.length < 12) sq.tools.push(id); });
+    }
+    this.data.upgrades = { ...(had || {}), removeAttributes: true, looks: true };
   }
 
   save() {

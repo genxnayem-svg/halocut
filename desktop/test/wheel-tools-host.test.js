@@ -10,7 +10,7 @@ const { Config } = require('../src/config');
 const { layouts, previousLayouts, tools } = require('../src/tools');
 
 // ---- the new default, and moving to it
-assert.deepStrictEqual(layouts.PPRO.segments.map((s) => s.name), ['Adjustment', 'Timeline', 'Speed', 'Effects', 'Color matte', 'Gain', 'Colour', 'Sequence']);
+assert.deepStrictEqual(layouts.PPRO.segments.map((s) => s.name), ['Adjustment', 'Timeline', 'Speed', 'Effects', 'Color matte', 'Gain', 'Colour', 'Sequence', 'Looks']);
 for (const s of layouts.PPRO.segments) {
   assert.ok(s.tools.length <= 12 && s.tools.includes(s.main), s.name);
   for (const id of s.tools) assert.ok(tools[id], id);
@@ -25,7 +25,9 @@ assert.ok(layouts.PPRO.segments.find((s) => s.name === 'Effects').tools.includes
 const mine = JSON.parse(JSON.stringify(previousLayouts.PPRO[0]));
 mine.segments[0].tools.push('pr.flipH');
 save(mine);
-assert.deepStrictEqual(new Config(dir).data.layouts.PPRO, mine, 'a layout you changed stays yours');
+const kept = new Config(dir).data.layouts.PPRO;
+assert.deepStrictEqual(kept.segments.slice(0, -1), mine.segments, 'a layout you changed stays yours');
+assert.strictEqual(kept.segments.at(-1).name, 'Looks', 'with the Looks segment added once, after your own');
 
 // ---- a pretend Premiere
 const jsx = (f) => fs.readFileSync(path.join(__dirname, '../../extension/jsx', f), 'utf8');

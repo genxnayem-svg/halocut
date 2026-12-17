@@ -11,11 +11,11 @@
     { id: 'effects', name: 'Effects', groups: ['effects'] },
     { id: 'transitions', name: 'Transitions', groups: ['transitions'] },
     { id: 'audio', name: 'Audio', groups: ['audio'] },
-    { id: 'looks', name: 'Looks', groups: ['looks'] },
+    { id: 'looks', name: 'Looks', groups: ['mylook', 'looks'] },
     { id: 'premiere', name: 'Premiere', groups: ['prtools', 'prcommands', 'menus'] },
     { id: 'halocut', name: 'HaloCut', groups: ['halocut', 'keys'] },
   ];
-  const GROUP_TAG = { effects: 'Effect', audio: 'Audio effect', transitions: 'Transition', looks: 'Look', prtools: 'Premiere tool',
+  const GROUP_TAG = { effects: 'Effect', audio: 'Audio effect', transitions: 'Transition', looks: 'Look', mylook: 'My look', prtools: 'Premiere tool',
     prcommands: 'Premiere', menus: 'Menu', halocut: 'HaloCut', keys: 'Shortcut', download: 'Download' };
   const MAX_RECENT = 12;
   const DEFAULT_TRIGGER = { kind: 'key', name: 'Space', mods: ['alt'], delayMs: 0 };

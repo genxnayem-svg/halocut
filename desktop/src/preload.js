@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const LISTEN = ['wheel:open', 'wheel:hover', 'wheel:close', 'wheel:toast', 'wheel:layout', 'status', 'input', 'search:open'];
+const LISTEN = ['wheel:open', 'wheel:hover', 'wheel:close', 'wheel:toast', 'wheel:layout', 'status', 'input', 'search:open', 'downloads', 'config', 'page'];
 
 contextBridge.exposeInMainWorld('ew', {
   on: (channel, fn) => {

@@ -70,6 +70,12 @@ const tools = {
   // chosen from Premiere's Clip menu, so it opens whatever shortcut you gave it (keys: for where menus can't be reached)
   'pr.key.speed': { label: 'Speed / Duration…', hint: "Premiere's speed window", icon: 'clock', kind: 'menu', path: ['Clip', 'Speed/Duration...'], keys: 'mod+r', app: 'PPRO' },
   'pr.key.rateStretch': { label: 'Rate Stretch', hint: 'Premiere tool · R', icon: 'trim', kind: 'keys', keys: 'r', app: 'PPRO' },
+  // Time ramping. The points are HaloCut Motion's own presets (ramp-core: Slow moment at 25%); Premiere eases between them.
+  'pr.ramp.dip': {
+    label: 'Slow moment', hint: 'Time ramp · eases down to 25% and back, 1 s from the playhead', icon: 'ramp', listIcon: 'ramp',
+    kind: 'bridge', app: 'PPRO', tool: 'pr.rampApply', args: { points: [[0, 100], [0.32, 25], [0.68, 25], [1, 100]], seconds: 1, where: 'playhead' },
+  },
+  'pr.ramp.clear': { label: 'Clear ramp', hint: 'Time ramp · takes the speed keyframes off the clip', icon: 'reset', kind: 'bridge', app: 'PPRO', tool: 'pr.rampClear' },
 
   // Colour: copy the Lumetri grade of one clip onto others
   'pr.colorCopy': { label: 'Copy colour', hint: 'The Lumetri Color of the clip at the playhead', icon: 'copy', kind: 'bridge', app: 'PPRO' },
@@ -253,7 +259,7 @@ const layouts = {
           'pr.toggleEnable', 'pr.link', 'pr.unlink', 'key.zoomIn', 'key.zoomOut'] },
       { name: 'Speed', icon: 'speed', color: '#e5489a', main: 'pr.key.speed',
         tools: ['pr.key.speed', 'pr.speed.25', 'pr.speed.50', 'pr.speed.75', 'pr.speed.100', 'pr.speed.150', 'pr.speed.200', 'pr.speed.400',
-          'pr.reverse', 'pr.key.rateStretch'] },
+          'pr.reverse', 'pr.key.rateStretch', 'pr.ramp.dip', 'pr.ramp.clear'] },
       { name: 'Effects', icon: 'fx', color: '#c44bd6', main: 'pr.fx.blur',
         tools: ['pr.fx.blur', 'pr.fx.color', 'pr.fx.stabilize', 'pr.fx.crop', 'pr.fx.key', 'pr.fx.shadow', 'pr.fx.bw',
           'pr.tr.dipBlack', 'pr.tr.dipWhite', 'pr.tr.cross', 'pr.tr.film', 'pr.tr.additive'] },
@@ -275,8 +281,9 @@ const layouts = {
 
 // Premiere's earlier defaults, oldest first. A saved layout that is still exactly one of them moves to the new default
 // (see config.js): before 0.2.1, then 0.2.1 (only effects on the Effects segment), then 0.2.2 (no Colour, no Sequence).
+const RAMP = ['pr.ramp.dip', 'pr.ramp.clear'];
 const before = (names) => layouts.PPRO.segments.filter((sg) => !names.includes(sg.name))
-  .map((sg) => ({ ...sg, tools: sg.tools.filter((id) => !WEDDING.includes(id)) }));
+  .map((sg) => ({ ...sg, tools: sg.tools.filter((id) => !WEDDING.includes(id) && !RAMP.includes(id)) }));
 const previousLayouts = {
   PPRO: [{
     name: 'Premiere Pro · Default',
@@ -308,6 +315,10 @@ const previousLayouts = {
     // up to 0.2.11: before the Looks segment and the wedding tools
     ...layouts.PPRO,
     segments: before(['Looks']),
+  }, {
+    // up to 0.2.12: before the speed ramps joined the Speed segment
+    ...layouts.PPRO,
+    segments: layouts.PPRO.segments.map((sg) => ({ ...sg, tools: sg.tools.filter((id) => !RAMP.includes(id)) })),
   }],
 };
 
@@ -319,4 +330,4 @@ const extraLayouts = {
   }],
 };
 
-module.exports = { WEDDING, LOOKS, tools, layouts, previousLayouts, extraLayouts };
+module.exports = { WEDDING, LOOKS, RAMP, tools, layouts, previousLayouts, extraLayouts };

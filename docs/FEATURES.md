@@ -57,6 +57,9 @@ DaVinci Resolve, Final Cut Pro, Photoshop and Lightroom Classic come with ready-
 
 Premiere Pro: Toolbar, Command, Studio, Grade, Motion, Transitions, Zoom, Split, Caption Styles, Retakes, Podcast, Beat, Markers, Bins.
 
+Motion also holds **Speed ramp**: time ramping as eased Time Remapping keyframes — slow down, speed up, a slow or fast moment, ramp in, freeze and go.
+Slow moment and Clear ramp are on the wheel's Speed segment too.
+
 After Effects: Kit, Type, Accents, Vector, Flow, Resize, and the shared ones.
 
 Keep the panel open: the wheel's tools run through it.

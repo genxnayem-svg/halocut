@@ -56,14 +56,47 @@
     <div class="keys"><kbd>Space</kbd> play <kbd>Enter</kbd> apply · up to 40 clips, each timed to its own length</div>
   </section>
 
+  <section class="tab">
+    <div class="card-top">
+      <span class="tile"><svg viewBox="0 0 24 24"><path d="M3 18c4 0 5-12 9-12s5 6 9 6"/><circle cx="12" cy="12" r="1.3"/></svg></span>
+      <span class="pill">SPEED RAMP</span>
+    </div>
+    <p class="lead">Time ramping, in one click.</p>
+    <p class="hint">Keyframes on the clip's own Time Remapping, eased, so the speed slides instead of jumping. The clip keeps its length: the shot inside it plays slower or faster.</p>
+
+    <canvas id="rGraph" class="r-graph"></canvas>
+    <div class="chips" id="rPresets"></div>
+
+    <label class="row"><span id="rAmountName">Slow to</span><span class="inline"><input type="range" id="rAmount"><b id="rAmountOut"></b></span></label>
+    <label class="row"><span>Length</span><span class="inline"><input type="range" id="rLen" min="0.2" max="4" step="0.1" value="1"><b id="rLenOut"></b></span></label>
+    <div class="m-grid">
+      <label>Where<select id="rWhere">
+        <option value="playhead">From the playhead</option>
+        <option value="start">At the clip's start</option>
+        <option value="end">At the clip's end</option>
+      </select></label>
+    </div>
+    <p class="hint" id="rNote"></p>
+
+    <div class="foot">
+      <span class="sum" id="rSum"><span class="dot"></span><span id="rSumText">Select clips, then Apply</span></span>
+      <span class="btns">
+        <button class="btn" id="rClear">Clear ramp</button>
+        <button class="btn primary" id="rApply">Apply ramp</button>
+      </span>
+    </div>
+  </section>
+
   <p class="copy">HaloCut Motion · © 2026 Imtayz Nayem</p>
 
   <div hidden><div id="status"><span id="statusText"></span></div><ul id="log"></ul></div>
   <script>window.EW_ROLE = "status";</script>
   <script src="CSInterface.js"></script>
   <script src="motion-core.js"></script>
+  <script src="ramp-core.js"></script>
   <script src="main.js"></script>
   <script src="motion.js"></script>
+  <script src="ramp.js"></script>
   <script src="hub.js"></script>
 </body>
 </html>

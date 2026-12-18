@@ -2650,6 +2650,84 @@
     return EW.ok((on ? "Reversed " : "Forwards again: ") + plural(n, "clip"));
   };
 
+  // ---- Speed ramp (time ramping): eased keyframes on the clip's own Time Remapping speed.
+  // The clip keeps its length on the timeline; the shot inside it plays slower or faster.
+
+  function remapSpeed(item) {
+    var c = component(item, "AE.ADBE Time Remapping", "Time Remapping");
+    return c && c.properties ? c.properties[0] : null;
+  }
+
+  // Premiere gives this speed as a percent (100) in some builds and as a multiplier (1) in others.
+  // Read from a clip that has no keys yet, and keep what was learned for the session.
+  function remapUnit(p) {
+    if (!p.isTimeVarying()) {
+      var v = p.getValue();
+      if (typeof v === "number" && v > 0) EW.remapPct = v >= 10 ? 1 : 0.01;
+    }
+    return EW.remapPct || 1;
+  }
+
+  function smoothStep(p) { return p * p * (3 - 2 * p); }
+
+  // The speed at u (0 → 1 across the ramp), eased between the points given, so it ramps and doesn't jump
+  function rampSpeedAt(pts, u) {
+    if (u <= pts[0][0]) return pts[0][1];
+    for (var i = 1; i < pts.length; i++) {
+      if (u > pts[i][0]) continue;
+      var a = pts[i - 1], b = pts[i];
+      if (a[1] === b[1] || b[0] === a[0]) return b[1];
+      return a[1] + (b[1] - a[1]) * smoothStep((u - a[0]) / (b[0] - a[0]));
+    }
+    return pts[pts.length - 1][1];
+  }
+
+  // args: { points: [[u, percent], …], seconds, where: "playhead" | "start" | "end", samples }
+  T["pr.rampApply"] = function (a) {
+    var s = seq(), list = clipsToFrame(s), at = now(s), pts = a.points, n = 0, keys = 0, noRemap = 0;
+    var lo = 100, hi = 100;
+    if (!list.length) return EW.fail("Select clips, or park the playhead on one");
+    if (!pts || pts.length < 2) return EW.fail("No ramp to put on");
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i], p = remapSpeed(item);
+      if (!p) { noRemap++; continue; }
+      var L = item.end.seconds - item.start.seconds, len = Math.min(a.seconds || 1, L), t0;
+      if (a.where === "start") t0 = 0;
+      else if (a.where === "end") t0 = L - len;
+      else t0 = Math.min(Math.max(at - item.start.seconds, 0), L - len);
+      // a key every so often along the ramp: 25 for a short one, more for a long one, so the curve stays smooth
+      var samples = Math.max(4, Math.min(120, a.samples || Math.max(24, Math.min(60, Math.round(len * 24)))));
+      var unit = remapUnit(p);
+      if (p.isTimeVarying()) { try { p.removeKeyRange(clipTime(item, item.start.seconds + t0), clipTime(item, item.start.seconds + t0 + len), false); } catch (e) {} }
+      else p.setTimeVarying(true);
+      for (var k = 0; k <= samples; k++) {
+        var u = k / samples, pct = Math.round(rampSpeedAt(pts, u) * 10) / 10, tm = clipTime(item, item.start.seconds + t0 + u * len);
+        p.addKey(tm); p.setValueAtKey(tm, pct * unit, k === samples);
+        if (pct < lo) lo = pct;
+        if (pct > hi) hi = pct;
+        keys++;
+      }
+      n++;
+    }
+    if (!n) return EW.fail(noRemap ? "Premiere gives these clips no Time Remapping: try it on a video clip" : "Nothing to ramp");
+    var how = lo < 100 ? "down to " + lo + "%" : "";
+    if (hi > 100) how += (how ? " and up to " : "up to ") + hi + "%";
+    return EW.ok("Speed ramp on " + plural(n, "clip") + " · " + (how || "normal speed") + " · " + keys + " keyframes"
+      + (noRemap ? " · " + plural(noRemap, "clip") + " skipped" : ""));
+  };
+
+  T["pr.rampClear"] = function () {
+    var s = seq(), list = clipsToFrame(s), n = 0;
+    for (var i = 0; i < list.length; i++) {
+      var p = remapSpeed(list[i]);
+      if (!p || !p.isTimeVarying()) continue;
+      p.setTimeVarying(false);
+      p.setValue(100 * (EW.remapPct || 1), true);
+      n++;
+    }
+    return n ? EW.ok("Speed ramps cleared on " + plural(n, "clip")) : EW.fail("No speed ramp on these clips");
+  };
+
   // ---- Gain: the clip's Volume level, in dB. With keyframes, every key moves by the same amount.
 
   function dbToLevel(db) { return db <= -96 ? 0 : Math.pow(10, (Math.min(db, 15) - 15) / 20); }

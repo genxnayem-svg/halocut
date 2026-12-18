@@ -4,7 +4,15 @@
   var $ = function (id) { return document.getElementById(id); };
   var S = window.HaloStyles, C = window.HaloCaptions, SIL = window.HaloSilence;
   var req = window.cep_node ? window.cep_node.require : window.require;
-  var FONTS = ["Inter", "Helvetica Neue", "Arial", "Arial Black", "Avenir Next", "Futura", "Gill Sans", "Montserrat", "Poppins", "Roboto", "Impact", "Georgia", "Times New Roman", "Menlo"];
+  // Only the ones on this computer are offered. The first group is what short videos use now (free fonts: install one and it shows up).
+  var FONTS = [
+    { group: "Trending", names: ["Montserrat", "Poppins", "Bebas Neue", "Anton", "Oswald", "Archivo Black", "The Bold Font", "Komika Axis", "Bangers", "Luckiest Guy", "Fredoka", "Nunito", "Rubik", "DM Sans", "Inter", "Roboto", "Permanent Marker", "Pacifico", "Lobster"] },
+    { group: "Elegant", names: ["Playfair Display", "Cormorant Garamond", "Great Vibes", "Dancing Script", "Didot", "Bodoni 72", "Baskerville", "Optima", "Georgia", "Times New Roman", "Snell Roundhand", "Apple Chancery", "Segoe Script", "Copperplate"] },
+    { group: "Bold and tall", names: ["Impact", "Arial Black", "DIN Condensed", "DIN Alternate", "Avenir Next Condensed", "Phosphate", "Rockwell", "Bahnschrift", "Futura"] },
+    { group: "Clean", names: ["Helvetica Neue", "Arial", "Avenir Next", "Gill Sans", "Segoe UI", "Trebuchet MS", "Verdana"] },
+    { group: "Fun and hand", names: ["Arial Rounded MT Bold", "Marker Felt", "Chalkboard SE", "Noteworthy", "Bradley Hand", "SignPainter", "Comic Sans MS"] },
+    { group: "Typewriter", names: ["American Typewriter", "Courier New", "Menlo", "Consolas"] },
+  ];
   var SAMPLE = "Your words show up here, timed to the way you speak";
   var st = { look: "yellow", family: "Highlight", own: { size: 1, maxChars: 32, words: 2 }, words: [], lines: [], info: null, img: null,
     playing: true, t0: performance.now(), font: "", custom: "" };
@@ -20,6 +28,7 @@
     // karaoke: the text colour is the colour before a word is said, the highlight the colour after
     return S.styled(st.look, { size: base.size * o.size, y: o.y, font: font, fill: base.mode === "karaoke" ? undefined : o.fill, dim: base.mode === "karaoke" ? o.dimFill : undefined,
       accent: o.accent, maxChars: o.maxChars, words: o.words,
+      stroke: o.strokeColor && base.stroke ? { color: o.strokeColor, width: base.stroke.width } : undefined,
       upper: o.caseMode ? o.caseMode === "upper" : undefined, lower: o.caseMode ? o.caseMode === "lower" : undefined, motion: o.motion });
   }
   function frame() { return st.info ? st.info.frame : { w: 1920, h: 1080 }; }
@@ -58,14 +67,18 @@
       g.save(); g.translate(w.x + w.w / 2, w.y); g.scale(wl.scale, wl.scale);
       if (wl.box) { var bp = size * 0.18; g.fillStyle = wl.box; rrect(g, -w.w / 2 - bp, -size * 0.62, w.w + bp * 2, size * 1.24, size * 0.24); g.fill(); }
       if (L.stroke) { g.strokeStyle = L.stroke.color; g.lineWidth = L.stroke.width * size * 2; g.strokeText(w.text, 0, size * 0.04); }
-      if (L.shadow) { g.shadowColor = L.shadow.color; g.shadowBlur = L.shadow.blur * size * px; g.shadowOffsetY = L.shadow.y * size * px; }
-      g.fillStyle = wl.fill; g.fillText(w.text, 0, size * 0.04);
+      if (wl.glow) { g.shadowColor = wl.glow; g.shadowBlur = size * 0.55 * px; g.shadowOffsetY = 0; }
+      else if (L.shadow) { g.shadowColor = L.shadow.color; g.shadowBlur = L.shadow.blur * size * px; g.shadowOffsetY = L.shadow.y * size * px; }
+      var paintWith = wl.fill;
+      if (wl.grad) { paintWith = g.createLinearGradient(0, -size * 0.42, 0, size * 0.46); paintWith.addColorStop(0, wl.grad[0]); paintWith.addColorStop(1, wl.grad[1]); }
+      g.fillStyle = paintWith; g.fillText(w.text, 0, size * 0.04);
+      if (wl.glow) g.fillText(w.text, 0, size * 0.04); // twice: a glow you can see on bright video
       g.restore();
     });
   }
   var layouts = {};
   function layoutOf(L, i) {
-    var key = i + "|" + L.font + L.size + L.y + L.upper + L.lower + frame().w;
+    var key = i + "|" + L.font + L.weight + L.italic + L.size + L.y + L.upper + L.lower + frame().w;
     if (!layouts[key]) layouts[key] = S.layout(st.lines[i].words.map(function (w) { return w.text; }), L, frame(), measure);
     return layouts[key];
   }
@@ -117,7 +130,7 @@
       var b = document.createElement("button"), c = document.createElement("canvas"), name = document.createElement("span");
       b.className = "y-tile" + (l.id === st.look ? " on" : ""); name.textContent = l.name;
       b.appendChild(c); b.appendChild(name); box.appendChild(b);
-      b.addEventListener("click", function () { st.look = l.id; store("halocut.styleLook", l.id); layouts = {}; regroup(); controls(); tiles(); draw(); });
+      b.addEventListener("click", function () { if (st.look !== l.id) ownColours(); st.look = l.id; store("halocut.styleLook", l.id); layouts = {}; regroup(); controls(); tiles(); draw(); });
       requestAnimationFrame(function () {
         var dpr = window.devicePixelRatio || 1, W = c.clientWidth || 150, H = 64;
         c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
@@ -134,6 +147,19 @@
   }
 
   // ---- adjust ---------------------------------------------------------------------------------------------
+  // A newly picked look comes in its own colours; the ones you chose belonged to the look before
+  function ownColours() { var o = st.own; o.fill = o.dimFill = o.accent = o.strokeColor = undefined; store("halocut.styleOwn", o); }
+  // The colours people pick most, one click each, beside a colour picker
+  function swatches(id, cur, pick) {
+    var box = $(id); box.innerHTML = "";
+    S.COLOURS.forEach(function (c) {
+      var b = document.createElement("button");
+      b.type = "button"; b.title = c.name; b.setAttribute("aria-label", c.name); b.style.background = c.hex;
+      b.className = String(cur || "").toLowerCase() === c.hex ? "on" : "";
+      b.addEventListener("click", function () { pick(c.hex); store("halocut.styleOwn", st.own); controls(); tiles(); draw(); });
+      box.appendChild(b);
+    });
+  }
   function fontAvailable(name) {
     var probe = "mmmmmmmmmmlli1WQ", a = measure(probe, "40px monospace"), b = measure(probe, "40px serif");
     return measure(probe, "40px '" + name + "', monospace") !== a || measure(probe, "40px '" + name + "', serif") !== b;
@@ -158,7 +184,7 @@
     var base = S.look(st.look), L = current();
     if (st.own.y === undefined || st.own.lookY !== st.look) { st.own.y = base.y || 0.8; st.own.lookY = st.look; }
     chipRow("yFamilies", S.FAMILIES.map(function (f) { return { id: f, name: f }; }), st.family, function (f) {
-      st.family = f; var first = S.LOOKS.filter(function (l) { return l.family === f; })[0]; st.look = first.id; st.own.y = undefined;
+      st.family = f; var first = S.LOOKS.filter(function (l) { return l.family === f; })[0]; st.look = first.id; st.own.y = undefined; ownColours(); store("halocut.styleLook", first.id);
     });
     slider("ySize", "size", function (v) { return Math.round(v * 100) + " %"; });
     slider("yY", "y", function (v) { return Math.round(v * 100) + " %"; });
@@ -168,27 +194,41 @@
     chipRow("yCase", [{ id: "", name: "Look's" }, { id: "none", name: "Aa" }, { id: "upper", name: "AA" }, { id: "lower", name: "aa" }], st.own.caseMode || "", function (v) { st.own.caseMode = v; });
     chipRow("yMotion", [{ id: "", name: "Look's" }, { id: "none", name: "None" }, { id: "pop", name: "Pop" }, { id: "rise", name: "Rise" }, { id: "fade", name: "Fade" }], st.own.motion || "", function (v) { st.own.motion = v; });
     $("yFill").value = toHex(L.fill);
-    var acc = base.mode === "karaoke" ? L.fill : base.active ? base.active.bg || base.active.fill : null;
+    var acc = base.mode === "karaoke" ? L.fill : base.active ? base.active.bg || base.active.fill || base.active.glow : null;
     $("yAccentRow").hidden = !acc && base.mode !== "karaoke";
     if (acc) $("yAccent").value = toHex(st.own.accent || acc);
-    if (base.mode === "karaoke") $("yFill").value = toHex(st.own.fill || base.dim);
+    if (base.mode === "karaoke") $("yFill").value = toHex(st.own.dimFill || base.dim);
+    $("yStrokeRow").hidden = !base.stroke;
+    if (base.stroke) $("yStroke").value = toHex(st.own.strokeColor || base.stroke.color);
+    swatches("yFillSw", $("yFill").value, function (hex) { if (base.mode === "karaoke") st.own.dimFill = hex; else st.own.fill = hex; });
+    swatches("yAccentSw", acc ? $("yAccent").value : "", function (hex) { st.own.accent = hex; });
+    swatches("yStrokeSw", base.stroke ? $("yStroke").value : "", function (hex) { st.own.strokeColor = hex; });
   }
   function toHex(c) { if (/^#[0-9a-f]{6}$/i.test(c || "")) return c; mctx.fillStyle = c || "#ffffff"; var v = mctx.fillStyle; return /^#/.test(v) ? v : "#ffffff"; }
   $("yFill").addEventListener("input", function () {
     if (S.look(st.look).mode === "karaoke") st.own.dimFill = $("yFill").value; else st.own.fill = $("yFill").value;
-    draw(); tiles();
+    store("halocut.styleOwn", st.own); draw();
   });
-  $("yAccent").addEventListener("input", function () { st.own.accent = $("yAccent").value; draw(); });
+  $("yAccent").addEventListener("input", function () { st.own.accent = $("yAccent").value; store("halocut.styleOwn", st.own); draw(); });
+  $("yStroke").addEventListener("input", function () { st.own.strokeColor = $("yStroke").value; store("halocut.styleOwn", st.own); draw(); });
 
   function fonts() {
     var sel = $("yFont"); sel.innerHTML = "";
     sel.add(new Option("The look's own", ""));
-    FONTS.filter(fontAvailable).forEach(function (f) { sel.add(new Option(f, f)); });
+    var seen = {}, there = false;
+    FONTS.forEach(function (grp) {
+      var og = document.createElement("optgroup"); og.label = grp.group;
+      grp.names.forEach(function (f) { if (seen[f] || !fontAvailable(f)) return; seen[f] = true; og.appendChild(new Option(f, f)); if (f === st.font) there = true; });
+      if (og.children.length) sel.appendChild(og);
+    });
     sel.add(new Option("Another font…", "custom"));
+    if (st.font && st.font !== "custom" && !there) st.font = ""; // it was on another computer
     sel.value = st.font;
+    $("yCustom").value = st.custom; $("yCustomRow").hidden = st.font !== "custom";
   }
-  $("yFont").addEventListener("change", function () { st.font = $("yFont").value; $("yCustomRow").hidden = st.font !== "custom"; layouts = {}; draw(); });
-  $("yCustom").addEventListener("input", function () { st.custom = $("yCustom").value.trim(); layouts = {}; draw(); });
+  function keepFont() { store("halocut.styleFont", { font: st.font, custom: st.custom }); }
+  $("yFont").addEventListener("change", function () { st.font = $("yFont").value; $("yCustomRow").hidden = st.font !== "custom"; keepFont(); layouts = {}; draw(); });
+  $("yCustom").addEventListener("input", function () { st.custom = $("yCustom").value.trim(); keepFont(); layouts = {}; draw(); });
 
   // ---- captions list -------------------------------------------------------------------------------------
   function tc(sec) { var m = Math.floor(sec / 60), s = sec - m * 60; return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s.toFixed(1); }
@@ -357,6 +397,8 @@
   window.onHaloReady = function () { info().then(draw).catch(function () {}); };
   st.look = saved("halocut.styleLook", st.look); st.family = S.look(st.look).family;
   var own = saved("halocut.styleOwn", null); if (own) { for (var k in own) st.own[k] = own[k]; }
+  var keptFont = saved("halocut.styleFont", null);
+  if (keptFont && typeof keptFont.font === "string") { st.font = keptFont.font; st.custom = String(keptFont.custom || ""); }
   fonts(); regroup(); controls(); tiles(); draw();
   if (!window.HaloBridge) say("A stand-in preview: open this panel in Premiere Pro to caption your video");
 })();

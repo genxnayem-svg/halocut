@@ -52,10 +52,12 @@ assert.ok(many.segments.length <= TC.MAX_SEGMENTS && many.segments.every((s) => 
 for (const s of layouts.PPRO.segments) { assert.ok(s.tools.length <= TC.MAX_TOOLS, s.name); s.tools.forEach((id) => assert.ok(tools[id], id)); }
 // upgrade: the old default moves on, a changed wheel gets the new tools once, taken off they stay off
 const load = (cfg) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'halocut-cfg-')); fs.writeFileSync(path.join(d, 'config.json'), JSON.stringify(cfg)); const c = new Config(d); c.save(); const again = new Config(d); fs.rmSync(d, { recursive: true, force: true }); return again.data; };
-let d = defaults(); d.layouts.PPRO = JSON.parse(JSON.stringify(previousLayouts.PPRO.at(-1))); d.upgrades = { removeAttributes: true };
+// the newest earlier default that still has no wedding tools (0.2.11's)
+const preWedding = previousLayouts.PPRO.filter((l) => !JSON.stringify(l).includes('pr.teaser')).at(-1);
+let d = defaults(); d.layouts.PPRO = JSON.parse(JSON.stringify(preWedding)); d.upgrades = { removeAttributes: true };
 assert.ok(!JSON.stringify(d.layouts.PPRO).includes('pr.teaser'));
 assert.deepStrictEqual(load(d).layouts.PPRO, layouts.PPRO);
-d = defaults(); d.layouts.PPRO = JSON.parse(JSON.stringify(previousLayouts.PPRO.at(-1))); d.layouts.PPRO.segments[0].name = 'Mine'; d.upgrades = { removeAttributes: true };
+d = defaults(); d.layouts.PPRO = JSON.parse(JSON.stringify(preWedding)); d.layouts.PPRO.segments[0].name = 'Mine'; d.upgrades = { removeAttributes: true };
 const up = load(d).layouts.PPRO.segments;
 assert.strictEqual(up.filter((s) => s.name === 'Looks').length, 1);
 assert.ok(up[0].name === 'Mine' && WEDDING.every((id) => up.find((s) => s.name === 'Sequence').tools.includes(id)));

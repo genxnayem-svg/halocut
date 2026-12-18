@@ -22,3 +22,6 @@
 .m-grid select { background: rgba(0, 0, 0, .3); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 5px 6px; font: inherit; }
 #tPreview { display: block; width: 100%; aspect-ratio: 16 / 9; }
 #tDirs { margin-top: -2px; }
+/* Speed ramp: the speed curve over the ramp */
+.r-graph { display: block; width: 100%; height: 96px; margin: 2px 0 8px; border-radius: 10px; background: #08060a; border: 1px solid var(--line); }
+#rNote { margin: 6px 0 0; }

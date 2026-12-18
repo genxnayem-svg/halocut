@@ -65,6 +65,7 @@ window.ICONS = {
   timeline: '<path d="M3 7h9M15 7h6M3 12h5M11 12h10M3 17h12M18 17h3"/><path d="M13 3v18"/>',
   speed: '<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4.5-5"/><circle cx="12" cy="16" r="1.2"/>',
   speedDown: '<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l-4.5-5"/><circle cx="12" cy="16" r="1.2"/>',
+  ramp: '<path d="M3 18c4 0 5-12 9-12s5 6 9 6"/><circle cx="12" cy="12" r="1.3"/>',
   gain: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>',
   gainUp: '<path d="M3 9h3.5l4.5-4v14l-4.5-4H3z"/><path d="M18 8v8M14 12h8"/>',
   gainDown: '<path d="M3 9h3.5l4.5-4v14l-4.5-4H3z"/><path d="M14 12h8"/>',

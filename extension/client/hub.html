@@ -8,15 +8,19 @@
   <link rel="stylesheet" href="hub.css">
 </head>
 <body>
-  <header>
+  <header class="hub-head">
     <img class="logo" src="logo.png" alt="">
-    <div>
+    <div class="hub-title">
       <div class="name">HaloCut</div>
       <div class="host" id="hubHost"></div>
     </div>
+    <label class="hub-search">
+      <svg class="hub-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+      <input type="text" id="hubSearch" placeholder="Search tools" autocomplete="off" spellcheck="false" aria-label="Search tools">
+    </label>
   </header>
-  <p class="hub-lead">Pick a tool. Next time HaloCut opens straight on the one you used last; click its name at the top to switch.</p>
-  <div class="hub-grid" id="hubGrid"></div>
+  <div class="hub-home" id="hubGrid"></div>
+  <p class="hub-lead">HaloCut opens on the tool you used last. On a tool, click its name at the top to switch or come back here.</p>
   <p class="copy">HaloCut · © 2026 Imtayz Nayem</p>
   <script src="CSInterface.js"></script>
   <script src="hub.js"></script>

@@ -57,6 +57,30 @@ assert.strictEqual(S.wordLook(S.styled('box-blue'), { active: 0 }, 0).box, '#2f6
 const mine = S.styled('box-blue', { accent: '#00ff88', size: 0.07, upper: true });
 assert.ok(mine.active.bg === '#00ff88' && mine.size === 0.07 && mine.upper && S.look('box-blue').active.bg === '#2f6bff', 'the look itself is untouched');
 
+// the newer looks: trending and wedding families first, every look drawable, colours for the swatches
+assert.deepStrictEqual(S.FAMILIES.slice(0, 2), ['Trending', 'Wedding']);
+assert.ok(S.LOOKS.length >= 50);
+for (const l of S.LOOKS) {
+  assert.ok(!l.grad || (l.grad.length === 2 && l.grad.every((c) => /^#[0-9a-f]{6}$/i.test(c))), `${l.id}: a gradient is two colours`);
+  assert.ok(!l.font || /(sans-serif|serif|monospace|cursive)$/.test(l.font), `${l.id}: its fonts end in one every computer has`);
+  assert.ok(!(l.active && l.active.glow) || /^#[0-9a-f]{6}$/i.test(l.active.glow), `${l.id}: a glow the colour picker can show`);
+}
+assert.ok(S.COLOURS.length >= 10 && S.COLOURS.every((c) => c.name && /^#[0-9a-f]{6}$/.test(c.hex)) && new Set(S.COLOURS.map((c) => c.hex)).size === S.COLOURS.length);
+// gradient letters, until you pick a colour of your own
+assert.deepStrictEqual(S.wordLook(S.styled('sunset'), { active: 0 }, 1).grad, ['#ffe45c', '#ff4f6d']);
+assert.strictEqual(S.wordLook(S.styled('sunset', { fill: '#ffffff' }), { active: 0 }, 1).grad, null);
+const aqua = S.styled('aqua');
+assert.ok(S.wordLook(aqua, { active: 1 }, 1).grad && !S.wordLook(aqua, { active: 1 }, 0).grad, 'only the spoken word');
+assert.ok(!S.wordLook(S.styled('aqua', { accent: '#ff0000' }), { active: 1 }, 1).grad && S.styled('aqua', { accent: '#ff0000' }).active.fill === '#ff0000');
+// a glowing word takes your highlight colour; a dark word on a box keeps its dark letters
+const glow = S.wordLook(S.styled('glow', { accent: '#00ffcc' }), { active: 2 }, 2);
+assert.ok(glow.glow === '#00ffcc' && glow.fill === '#00ffcc' && S.wordLook(S.styled('glow'), { active: 2 }, 1).glow === null);
+const lime = S.wordLook(S.styled('lime-box', { accent: '#ff5ca8' }), { active: 0 }, 0);
+assert.ok(lime.box === '#ff5ca8' && lime.fill === '#0b0b0b' && S.look('lime-box').active.bg === '#c6ff3d');
+assert.strictEqual(S.wordLook(S.styled('yellow'), { active: 2 }, 2).grad, null);
+// an outline in your own colour keeps the look's width
+assert.deepStrictEqual(S.styled('viral', { stroke: { color: '#ffffff', width: S.look('viral').stroke.width } }).stroke, { color: '#ffffff', width: 0.1 });
+
 // .srt in, and editing a caption's text
 const srt = '1\n00:00:01,000 --> 00:00:03,000\nHello <i>there</i> friend\n\n2\n00:00:04,000 --> 00:00:05,000\nBye\n';
 const sw = S.fromSrt(srt);

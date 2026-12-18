@@ -1,7 +1,7 @@
 // Settings stored as JSON in the app's user-data folder.
 const fs = require('fs');
 const path = require('path');
-const { layouts, previousLayouts, extraLayouts, WEDDING, LOOKS } = require('./tools');
+const { layouts, previousLayouts, extraLayouts, WEDDING, LOOKS, RAMP } = require('./tools');
 
 // Same segments, in the same order, with the same tools
 function sameLayout(a, b) {
@@ -44,7 +44,7 @@ const defaults = () => ({
   // A link pasted into Quick search is downloaded: dir '' = beside the open project, else Downloads/HaloCut · import: also into the open Premiere project
   download: { dir: '', import: true },
   // one-time changes to saved wheels that have been made (a new install starts with them all)
-  upgrades: { removeAttributes: true, looks: true },
+  upgrades: { removeAttributes: true, looks: true, ramp: true },
   search: { triggers: [{ kind: 'key', name: 'Space', mods: ['alt'], delayMs: 0 }, null], recent: [] },
   // Per-app mouse buttons. Actions: { type: "none" } | { type: "tool", id } | { type: "keys", keys } | { type: "wheel" }
   profiles: {
@@ -112,7 +112,18 @@ class Config {
       const sq = first.segments.find((s) => s.name === 'Sequence');
       if (sq) WEDDING.forEach((id) => { if (!on.includes(`"${id}"`) && sq.tools.length < 12) sq.tools.push(id); });
     }
-    this.data.upgrades = { ...(had || {}), removeAttributes: true, looks: true };
+    // 0.2.13: the speed ramps join the Speed segment of a Premiere wheel where there is room
+    // (once; take them off and they stay off)
+    if (had && !had.ramp) {
+      for (const l of [this.data.layouts.PPRO, ...((this.data.extraLayouts || {}).PPRO || [])].filter(Boolean)) {
+        const on = JSON.stringify(l.segments);
+        for (const sg of l.segments || []) {
+          if (!(sg.tools || []).includes('pr.speed.200')) continue;
+          RAMP.forEach((id) => { if (!on.includes(`"${id}"`) && sg.tools.length < 12) sg.tools.push(id); });
+        }
+      }
+    }
+    this.data.upgrades = { ...(had || {}), removeAttributes: true, looks: true, ramp: true };
   }
 
   save() {

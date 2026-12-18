@@ -54,8 +54,9 @@
     <label class="row" id="yWordsRow"><span>Words at a time</span><span class="inline"><input type="range" id="yWords" min="1" max="4" step="1"><b id="yWordsOut"></b></span></label>
     <div class="row"><span>Letters</span><div class="chips" id="yCase"></div></div>
     <div class="row"><span>Arrives with</span><div class="chips" id="yMotion"></div></div>
-    <label class="row"><span>Text colour</span><input type="color" id="yFill"></label>
-    <label class="row" id="yAccentRow"><span>Highlight colour</span><input type="color" id="yAccent"></label>
+    <div class="row y-colour"><span>Text colour</span><input type="color" id="yFill" aria-label="Text colour"><span class="y-sw" id="yFillSw"></span></div>
+    <div class="row y-colour" id="yAccentRow"><span>Highlight colour</span><input type="color" id="yAccent" aria-label="Highlight colour"><span class="y-sw" id="yAccentSw"></span></div>
+    <div class="row y-colour" id="yStrokeRow"><span>Outline colour</span><input type="color" id="yStroke" aria-label="Outline colour"><span class="y-sw" id="yStrokeSw"></span></div>
 
     <div class="section">Captions <span class="muted" id="yCount"></span></div>
     <div class="lines" id="yLines" hidden></div>

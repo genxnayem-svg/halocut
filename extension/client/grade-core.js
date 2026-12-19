@@ -217,9 +217,129 @@
     return lines.join("\n") + "\n";
   }
 
+  // ---- The colour library: grades you keep, the way DaVinci keeps stills ------------------------
+  // A still holds the twelve values the sliders show, the whole set read off the clip (raw, so the
+  // Lumetri controls HaloCut has no slider for travel too), a small picture, and where it came from.
+
+  var PARTS = [
+    { id: "light", name: "Light", keys: ["exposure", "contrast", "highlights", "shadows", "whites", "blacks"] },
+    { id: "colour", name: "Colour", keys: ["temperature", "tint", "saturation", "vibrance", "creativeSaturation", "tintBalance"] },
+    { id: "finish", name: "Finish", keys: ["faded", "vignette", "intensity", "sharpen", "midpoint", "roundness", "feather"] }
+  ];
+  var MAX_STILLS = 60;
+
+  function partKeys(parts) {
+    var out = [], i;
+    for (i = 0; i < PARTS.length; i++) if (!parts || parts.indexOf(PARTS[i].id) >= 0) out = out.concat(PARTS[i].keys);
+    return out;
+  }
+
+  // What pr.gradeApply gets: the still's values, cut down to the parts that are ticked.
+  function toPaste(s, parts) {
+    var src = s && s.raw ? s.raw : values(s && s.values), keys = partKeys(parts), out = {}, i;
+    for (i = 0; i < keys.length; i++) if (src[keys[i]] !== undefined && src[keys[i]] !== null) out[keys[i]] = src[keys[i]];
+    return out;
+  }
+
+  function freeName(base, list) {
+    base = String(base === undefined || base === null ? "" : base).trim() || "Colour";
+    var taken = {}, i;
+    for (i = 0; i < (list || []).length; i++) taken[list[i].name] = true;
+    if (!taken[base]) return base;
+    for (i = 2; i < 999; i++) if (!taken[base + " " + i]) return base + " " + i;
+    return base + " " + Date.now();
+  }
+
+  function copyOf(o) { var c = {}, k; for (k in o) c[k] = o[k]; return c; }
+
+  // A still ready to keep. at: milliseconds, so a test can pin it.
+  function still(o, list) {
+    o = o || {};
+    var at = o.at || Date.now();
+    return { id: o.id || "s" + at + Math.random().toString(36).slice(2, 6), name: freeName(o.name, list), at: at,
+      values: values(o.values), raw: o.raw ? copyOf(o.raw) : null, thumb: o.thumb || "", lut: !!o.lut, from: o.from || "" };
+  }
+
+  // Newest first; the oldest fall off the end.
+  function keep(list, s, max) {
+    var out = [s], i;
+    for (i = 0; i < (list || []).length; i++) if (list[i].id !== s.id) out.push(list[i]);
+    return out.slice(0, max || MAX_STILLS);
+  }
+
+  function drop(list, id) {
+    var out = [], i;
+    for (i = 0; i < (list || []).length; i++) if (list[i].id !== id) out.push(list[i]);
+    return out;
+  }
+
+  function rename(list, id, name) {
+    var others = [], out = [], i, c;
+    for (i = 0; i < (list || []).length; i++) if (list[i].id !== id) others.push(list[i]);
+    for (i = 0; i < (list || []).length; i++) {
+      if (list[i].id !== id) { out.push(list[i]); continue; }
+      c = copyOf(list[i]); c.name = freeName(name, others); out.push(c);
+    }
+    return out;
+  }
+
+  // The search box: every word typed has to turn up in the name or in the clip it came from.
+  function search(list, q) {
+    var words = String(q || "").toLowerCase().split(/\s+/), out = [], i, j, hay, hit;
+    words = words.filter(function (w) { return w.length > 0; });
+    if (!words.length) return (list || []).slice(0);
+    for (i = 0; i < (list || []).length; i++) {
+      hay = ((list[i].name || "") + " " + (list[i].from || "")).toLowerCase();
+      hit = true;
+      for (j = 0; j < words.length; j++) if (hay.indexOf(words[j]) < 0) { hit = false; break; }
+      if (hit) out.push(list[i]);
+    }
+    return out;
+  }
+
+  // What comes back out of storage, or out of a file someone shares: anything odd is dropped.
+  function clean(list, max) {
+    var out = [], i, x;
+    for (i = 0; i < (list || []).length && out.length < (max || MAX_STILLS); i++) {
+      x = list[i];
+      if (!x || typeof x !== "object" || !x.id || typeof x.name !== "string" || !x.name) continue;
+      out.push({ id: String(x.id), name: x.name, at: +x.at || 0, values: values(x.values), raw: x.raw && typeof x.raw === "object" ? copyOf(x.raw) : null,
+        thumb: typeof x.thumb === "string" ? x.thumb : "", lut: !!x.lut, from: typeof x.from === "string" ? x.from : "" });
+    }
+    return out;
+  }
+
+  // The library as a file to keep or pass on. Pictures are left out: it is the numbers that matter.
+  function toFile(list) {
+    var out = [], i, x;
+    for (i = 0; i < (list || []).length; i++) {
+      x = list[i];
+      out.push({ id: x.id, name: x.name, at: x.at, values: x.values, raw: x.raw, lut: x.lut, from: x.from });
+    }
+    return JSON.stringify({ halocut: "colours", version: 1, saved: new Date().toISOString(), colours: out }, null, 2) + "\n";
+  }
+
+  // The other way: text back into stills. Throws when the file is not one of ours.
+  function fromFile(text) {
+    var d = JSON.parse(String(text));
+    var list = d && d.colours ? d.colours : (d && d.length ? d : null);
+    if (!list || !list.length) throw new Error("no colours in that file");
+    var got = clean(list);
+    if (!got.length) throw new Error("no colours in that file");
+    return got;
+  }
+
+  // A name a file can carry: no slashes, no colons, nothing empty.
+  function fileName(name) {
+    var s = String(name || "").replace(/[\/\\:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
+    return s.slice(0, 60) || "HaloCut colour";
+  }
+
   var api = { KEYS: KEYS, NEUTRAL: NEUTRAL, RANGES: RANGES, LOOKS: LOOKS, SKIN_ANGLE: SKIN_ANGLE, values: values, look: look, tidy: tidy,
     prepare: prepare, pixel: pixel, grade: grade, luma: luma, chroma: chroma, hueOf: hueOf, stats: stats, match: match,
-    neutralAt: neutralAt, skinAt: skinAt, whiteAt: whiteAt, blackAt: blackAt, auto: auto, cube: cube };
+    neutralAt: neutralAt, skinAt: skinAt, whiteAt: whiteAt, blackAt: blackAt, auto: auto, cube: cube,
+    PARTS: PARTS, MAX_STILLS: MAX_STILLS, partKeys: partKeys, toPaste: toPaste, freeName: freeName, still: still,
+    keep: keep, drop: drop, rename: rename, search: search, clean: clean, toFile: toFile, fromFile: fromFile, fileName: fileName };
   if (typeof module === "object" && module.exports) module.exports = api;
   // in the panels Node is switched on, so `module` exists there too: the page still needs the global
   if (typeof window !== "undefined") window.HaloGrade = api; else if (typeof module !== "object") root.HaloGrade = api;

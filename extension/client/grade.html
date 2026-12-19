@@ -43,6 +43,28 @@
     <div class="section">Looks</div>
     <div class="chips" id="gLooks"></div>
 
+    <div class="section">Your colours</div>
+    <p class="hint">Keep a grade the way DaVinci keeps a still. Copy the colour off clips, click one to load it, then paste it onto as many clips as you like.</p>
+    <div class="g-find">
+      <input type="search" id="gLibFind" placeholder="Search your colours" autocomplete="off">
+      <span class="muted small" id="gLibCount"></span>
+    </div>
+    <div class="g-lib" id="gLib"></div>
+    <div class="g-bar">
+      <div class="chips" id="gLibParts"></div>
+    </div>
+    <div class="g-lib-btns">
+      <button class="btn small" id="gLibSave" title="Keeps the grade on the sliders right now">Save this colour</button>
+      <button class="btn small" id="gLibCopy" title="Reads the Lumetri Color of every clip you have selected, one saved colour each">Copy from clips</button>
+      <button class="btn small primary" id="gLibPaste" disabled>Paste on clips</button>
+    </div>
+    <div class="g-lib-btns">
+      <button class="btn small" id="gLibCube" disabled title="Saves the chosen colour as a .cube LUT">Download .cube</button>
+      <button class="btn small" id="gLibOut" disabled title="Saves all your colours as one file">Download all</button>
+      <button class="btn small" id="gLibIn" title="Loads colours from a file you or someone else saved">Load a file…</button>
+    </div>
+    <input type="file" id="gLibFile" accept=".json,application/json" hidden>
+
     <div class="section">Light</div>
     <div class="sliders" id="gLight"></div>
     <div class="section">Colour</div>

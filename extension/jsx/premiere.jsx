@@ -2099,6 +2099,21 @@
     return EW.ok(here.name, { here: { id: here.nodeId, name: here.name }, ids: ids, values: vals, had: !!c, keyed: keyed, lut: lut });
   };
 
+  // Every selected clip (or the one at the playhead) with its Lumetri values, so the colour library can
+  // take many colours in one go. Clips with no Lumetri Color come back with had: false and are not counted.
+  T["pr.gradeReadMany"] = function () {
+    var s = seq(), list = clipsToFrame(s), out = [], n = 0;
+    if (!list.length) return EW.fail("Select clips, or park the playhead on one");
+    for (var i = 0; i < list.length; i++) {
+      var c = lumetri(list[i], false), vals = c ? readGrade(c) : {}, any = false;
+      for (var k in vals) { any = true; break; }
+      if (c && any) n++;
+      out.push({ id: list[i].nodeId, name: list[i].name, had: !!c && any, lut: c ? hasLut(c) : false, values: vals });
+    }
+    if (!n) return EW.fail(list.length > 1 ? "No Lumetri Color on those clips" : out[0].name + " has no Lumetri Color to copy");
+    return EW.ok("Read the colour of " + plural(n, "clip"), { clips: out });
+  };
+
   // args: { ids, values, add }: the values into each clip's Lumetri Color, adding one where there is none (unless add is false)
   T["pr.gradeApply"] = function (a) {
     var s = seq(), n = 0, missing = {}, keyed = 0;

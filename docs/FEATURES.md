@@ -60,6 +60,12 @@ Premiere Pro: Toolbar, Command, Studio, Grade, Motion, Transitions, Zoom, Split,
 Motion also holds **Speed ramp**: time ramping as eased Time Remapping keyframes — slow down, speed up, a slow or fast moment, ramp in, freeze and go.
 Slow moment and Clear ramp are on the wheel's Speed segment too.
 
+Grade also holds **Your colours**, a library of grades kept the way DaVinci keeps stills.
+Save the grade on the sliders, or Copy from clips to read the Lumetri Color off every selected clip at once, one saved colour each.
+Click one to load it; Paste on clips writes it to as many clips as you like, with Light, Colour and Finish each on or off.
+Search the names, rename a colour by double-clicking it, download one as a .cube LUT or all of them as a file, and load a file back.
+Copy colour and Paste colour are on the wheel as well, for one grade at a time.
+
 After Effects: Kit, Type, Accents, Vector, Flow, Resize, and the shared ones.
 
 Keep the panel open: the wheel's tools run through it.

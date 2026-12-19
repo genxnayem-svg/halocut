@@ -96,19 +96,20 @@ const tools = {
   'pr.menu.paste': { label: 'Paste', hint: 'At the playhead', icon: 'layers', kind: 'menu', path: ['Edit', 'Paste'], keys: 'mod+v', app: 'PPRO' },
 
   // Sequences
-  'pr.key.newSequence': { label: 'New sequence…', hint: '⌘N', icon: 'plus', kind: 'keys', keys: 'mod+n', app: 'PPRO' },
+  'pr.key.newSequence': { label: 'New sequence…', hint: 'Premiere’s File › New › Sequence', icon: 'plus', kind: 'menu', path: ['File', 'New', 'Sequence...'], keys: 'mod+n', app: 'PPRO' },
   'pr.seqFromClip': { label: 'Sequence from clip', hint: 'Its size and frame rate, opened at once', icon: 'timeline', kind: 'bridge', app: 'PPRO' },
   'pr.seqDuplicate': { label: 'Duplicate sequence', hint: 'A copy, opened to work on', icon: 'layersEach', kind: 'bridge', app: 'PPRO' },
   'pr.key.exportFrame': { label: 'Export frame', hint: '⇧E', icon: 'save', kind: 'keys', keys: 'shift+e', app: 'PPRO' },
-  'pr.key.render': { label: 'Render in to out', hint: 'Return', icon: 'play', kind: 'keys', keys: 'return', app: 'PPRO' },
-  'pr.key.matchFrame': { label: 'Match frame', hint: 'F', icon: 'copy', kind: 'keys', keys: 'f', app: 'PPRO' },
-  // Premiere's own Nest keeps every effect, but has no shortcut: give Clip › Nest ⌃⌥N in Premiere once
-  'pr.key.nest': { label: 'Nest…', hint: 'Premiere’s Clip › Nest: give it ⌃⌥N in Keyboard Shortcuts once', icon: 'layers', kind: 'keys', keys: 'ctrl+alt+n', app: 'PPRO' },
+  'pr.key.render': { label: 'Render in to out', hint: 'Premiere’s Sequence › Render In to Out', icon: 'play', kind: 'menu', path: ['Sequence', 'Render In to Out'], keys: 'return', app: 'PPRO' },
+  'pr.key.matchFrame': { label: 'Match frame', hint: 'Premiere’s Sequence › Match Frame', icon: 'copy', kind: 'menu', path: ['Sequence', 'Match Frame'], keys: 'f', app: 'PPRO' },
+  // Premiere ships Clip › Nest with no shortcut at all, so a keystroke went nowhere: HaloCut clicks the menu item itself.
+  // The id keeps its old name so saved wheels and shared layouts still find it.
+  'pr.key.nest': { label: 'Nest…', hint: 'Premiere’s Clip › Nest: the selected clips into one sequence, effects and all', icon: 'layers', kind: 'menu', path: ['Clip', 'Nest...'], app: 'PPRO' },
   'pr.unnest': { label: 'Unnest', hint: 'The nest’s clips back on the timeline (a copy of the sequence is kept)', icon: 'layersEach', kind: 'bridge', app: 'PPRO', args: { keepCopy: true } },
 
   // Gain
   'pr.gain.zero': { label: '0 dB', hint: 'Volume back to as recorded', listIcon: 'reset', kind: 'bridge', app: 'PPRO', tool: 'pr.gain', args: { set: 0 } },
-  'pr.key.audioGain': { label: 'Audio Gain…', hint: 'G', icon: 'gain', kind: 'keys', keys: 'g', app: 'PPRO' },
+  'pr.key.audioGain': { label: 'Audio Gain…', hint: 'Premiere’s Clip › Audio Options › Audio Gain', icon: 'gain', kind: 'menu', path: ['Clip', 'Audio Options', 'Audio Gain...'], keys: 'g', app: 'PPRO' },
 };
 
 [25, 50, 75, 100, 150, 200, 400].forEach((p) => {

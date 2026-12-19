@@ -67,4 +67,46 @@ r = run('pr.gradeLook', { values: { exposure: -0.2 } });
 assert.ok(r.ok && L[4].v === -0.2 && lum(B)[4].v === 0.7, r.msg);
 s._sel = []; s._at = 99;
 assert.ok(!run('pr.gradeLook', { values: { exposure: 1 } }).ok, 'nothing selected, nothing under the playhead');
+// ---- pr.gradeReadMany: the colour library takes many colours in one go ----------------------
+const addedBefore = added; // reading colour must never add a Lumetri Color of its own
+s._sel = []; s._at = 1;
+r = run('pr.gradeReadMany');
+assert.ok(r.ok, r.msg);
+assert.strictEqual(r.data.clips.length, 1, 'nothing selected: the clip at the playhead');
+assert.strictEqual(r.data.clips[0].id, A.nodeId);
+assert.ok(r.data.clips[0].had && r.data.clips[0].values.exposure === -0.2, 'its Lumetri values come back');
+assert.strictEqual(r.data.clips[0].lut, false, 'no LUT on it');
+
+s._sel = [A, B];
+r = run('pr.gradeReadMany');
+assert.ok(r.ok && /2 clips/.test(r.msg), r.msg);
+assert.deepStrictEqual(r.data.clips.map((c) => c.id), [A.nodeId, B.nodeId]);
+assert.ok(r.data.clips.every((c) => c.had), 'both have been graded by now');
+assert.strictEqual(r.data.clips[1].values.exposure, 0.7, "B's own exposure, not A's");
+assert.strictEqual(r.data.clips[0].values.tint, 0, 'the keyframed tint reads as it stands');
+
+// a LUT on the clip is reported, so a saved colour can say it stays behind
+lum(A)[1].v = 1; // Input LUT
+assert.strictEqual(run('pr.gradeReadMany').data.clips[0].lut, true, 'the Input LUT shows up');
+lum(A)[1].v = 0;
+
+// a clip with no Lumetri Color at all comes back had: false and is not counted
+const C = clip(10);
+v1.clips.push(C);
+s._sel = [A, C];
+r = run('pr.gradeReadMany');
+assert.ok(r.ok && /1 clip/.test(r.msg), r.msg);
+assert.strictEqual(r.data.clips.length, 2, 'it is still listed');
+assert.strictEqual(r.data.clips[1].had, false);
+assert.deepStrictEqual(r.data.clips[1].values, {});
+assert.strictEqual(added, addedBefore, 'reading never adds Lumetri Color to a clip');
+
+// none of them graded, and nothing selected at all
+s._sel = [C];
+assert.ok(!run('pr.gradeReadMany').ok, 'nothing to copy');
+assert.ok(/no Lumetri Color/.test(run('pr.gradeReadMany').msg));
+s._sel = []; s._at = 99;
+assert.ok(!run('pr.gradeReadMany').ok, 'nothing selected, nothing under the playhead');
+v1.clips.pop();
+
 console.log('grade host ok ·', r.msg);

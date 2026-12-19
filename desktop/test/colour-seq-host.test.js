@@ -76,5 +76,33 @@ assert.ok(r.ok && /Edit Copy/.test(r.msg) && opened === seqs.at(-1).sequenceID, 
 const names = layouts.PPRO.segments.map((x) => x.name);
 assert.ok(names.includes('Colour') && names.includes('Sequence') && names.length <= 10);
 for (const t of ['pr.colorCopy', 'pr.colorPaste', 'pr.colorReset', 'pr.seqFromClip', 'pr.seqDuplicate', 'pr.unnest']) assert.ok(tools[t] && jsx('premiere.jsx').includes(`T["${t}"]`), t);
-assert.ok(layouts.PPRO.segments.find((x) => x.name === 'Sequence').tools.includes('pr.key.nest') && tools['pr.key.nest'].keys === 'ctrl+alt+n');
-console.log('colour & sequence ok');
+assert.ok(layouts.PPRO.segments.find((x) => x.name === 'Sequence').tools.includes('pr.key.nest'), 'Nest is on the Sequence segment');
+
+// Premiere gives Clip › Nest no shortcut at all, so the keystroke this used to send went nowhere:
+// HaloCut clicks the menu item instead, which is right whatever keyboard layout the editor uses.
+assert.strictEqual(tools['pr.key.nest'].kind, 'menu');
+assert.deepStrictEqual(tools['pr.key.nest'].path, ['Clip', 'Nest...']);
+assert.ok(!tools['pr.key.nest'].keys, 'and no keystroke to fall back to, since Premiere ships none');
+
+// The same went for these: ⌘N, Return and G are on nothing in Premiere 2027, and F is Add Edit, not
+// Match frame — so Match frame used to cut the clip. The menu path leads, the old key is only the
+// fallback for Windows, where menus can't be clicked.
+for (const [id, path, keys] of [
+  ['pr.key.newSequence', ['File', 'New', 'Sequence...'], 'mod+n'],
+  ['pr.key.render', ['Sequence', 'Render In to Out'], 'return'],
+  ['pr.key.matchFrame', ['Sequence', 'Match Frame'], 'f'],
+  ['pr.key.audioGain', ['Clip', 'Audio Options', 'Audio Gain...'], 'g'],
+]) {
+  assert.strictEqual(tools[id].kind, 'menu', id);
+  assert.deepStrictEqual(tools[id].path, path, id);
+  assert.strictEqual(tools[id].keys, keys, id + ' keeps its old key as the fallback');
+}
+
+// every Premiere menu tool: a path the menu walker can follow, and one a shared layout will carry
+for (const [id, t] of Object.entries(tools)) {
+  if (t.kind !== 'menu') continue;
+  assert.ok(Array.isArray(t.path) && t.path.length >= 2 && t.path.length <= 5, id + ' has a menu path');
+  for (const step of t.path) assert.ok(typeof step === 'string' && step && step.length < 120, id + ' step: ' + step);
+  assert.ok(t.path[0] !== 'Premiere' && t.path[0] !== 'Apple', id + ' never drives the app menu');
+}
+console.log('colour & sequence ok · Nest and 4 more now click the menu');

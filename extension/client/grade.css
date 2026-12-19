@@ -18,3 +18,22 @@
 .g-ref img { width: 100%; height: 100%; object-fit: cover; }
 .g-match-btns { display: flex; flex-wrap: wrap; gap: 5px; }
 .section { margin-top: 12px; }
+
+/* The colour library */
+.g-find { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.g-find input { flex: 1; min-width: 0; background: rgba(0, 0, 0, .3); border: 1px solid var(--line); border-radius: 8px; color: var(--text); font: inherit; font-size: 11.5px; padding: 5px 9px; }
+.g-find input::placeholder { color: var(--muted); }
+.g-find input:focus { outline: none; border-color: var(--muted); }
+.g-find .small { white-space: nowrap; }
+.g-lib { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; margin: 6px 0; }
+.g-still { position: relative; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: rgba(0, 0, 0, .25); cursor: pointer; }
+.g-still img { display: block; width: 100%; height: 42px; object-fit: cover; }
+.g-still input { display: block; width: 100%; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 10px; text-align: center; padding: 3px 2px; cursor: pointer; text-overflow: ellipsis; }
+.g-still input:focus { outline: none; background: rgba(0, 0, 0, .45); color: var(--text); cursor: text; }
+.g-still.on { border-color: var(--text); }
+.g-still.on input { color: var(--text); }
+.g-still .x { position: absolute; top: 2px; right: 2px; width: 16px; height: 16px; line-height: 14px; text-align: center; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .65); color: #fff; font-size: 12px; padding: 0; cursor: pointer; opacity: 0; }
+.g-still:hover .x { opacity: 1; }
+.g-still .lut { position: absolute; top: 2px; left: 2px; background: rgba(0, 0, 0, .65); color: var(--bad); border-radius: 4px; font-size: 8.5px; padding: 1px 3px; letter-spacing: .04em; }
+.g-lib-empty { grid-column: 1 / -1; border: 1px dashed var(--line); border-radius: 9px; color: var(--muted); font-size: 11px; text-align: center; padding: 12px 8px; }
+.g-lib-btns { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }

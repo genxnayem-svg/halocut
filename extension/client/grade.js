@@ -11,7 +11,8 @@
   var PICKS = [{ id: "grey", name: "Grey" }, { id: "skin", name: "Skin" }, { id: "white", name: "White" }, { id: "black", name: "Black" }];
   var SCOPES = [{ id: "wave", name: "Waveform" }, { id: "parade", name: "Parade" }, { id: "vector", name: "Vectorscope" }, { id: "hist", name: "Histogram" }];
   var st = { p: G.values(), img: null, small: null, sample: null, view: "after", split: 0.5, falseColour: false, pick: null, scope: "wave",
-    ref: null, info: null, look: null, busy: false, frame: { w: 1920, h: 1080 } };
+    ref: null, info: null, look: null, busy: false, frame: { w: 1920, h: 1080 },
+    lib: [], libPick: null, libFind: "", parts: ["light", "colour", "finish"] };
 
   function say(t, busy) { $("gSum").className = "sum" + (busy ? " busy" : ""); $("gSumText").textContent = t; }
   function fmt(k, v) { return k === "exposure" || k === "vignette" ? (v > 0 ? "+" : "") + (+v).toFixed(2) : String(Math.round(v)); }
@@ -280,16 +281,222 @@
   });
   $("gReset").addEventListener("click", function () { st.p = G.values(); st.look = null; refresh(); say("Neutral · Apply to write it to the clip"); });
 
+  // Documents › HaloCut › <sub> › <name>, made on the way. Returns the path, or null outside Premiere.
+  function writeInto(sub, name, text) {
+    if (!req) { say("Open this panel in Premiere Pro to save files"); return null; }
+    var path = req("path"), fs = req("fs"), os = req("os"), dir = path.join(os.homedir(), "Documents", "HaloCut", sub);
+    fs.mkdirSync(dir, { recursive: true });
+    var file = path.join(dir, name);
+    fs.writeFileSync(file, text, "utf8");
+    return file;
+  }
+
   $("gCube").addEventListener("click", function () {
-    if (!req) return say("Open this panel in Premiere Pro to save files");
-    var path = req("path"), fs = req("fs"), os = req("os"), dir = path.join(os.homedir(), "Documents", "HaloCut", "LUTs");
     var name = "HaloCut " + (st.look ? st.look + " " : "") + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
     try {
-      fs.mkdirSync(dir, { recursive: true });
-      var file = path.join(dir, name + ".cube");
-      fs.writeFileSync(file, G.cube(st.p, 33, name), "utf8");
-      say("Saved " + file + " · in Lumetri: Creative › Look › Browse");
+      var file = writeInto("LUTs", name + ".cube", G.cube(st.p, 33, name));
+      if (file) say("Saved " + file + " · in Lumetri: Creative › Look › Browse");
     } catch (e) { say("Couldn't save the LUT: " + e.message); }
+  });
+
+  // ---- the colour library: grades you keep, copy off clips and paste onto many -----------------
+  var LIB_KEY = "halocut.grades";
+
+  function libLoad() { try { st.lib = G.clean(JSON.parse(localStorage.getItem(LIB_KEY) || "[]")); } catch (e) { st.lib = []; } }
+  function libStore() {
+    try { localStorage.setItem(LIB_KEY, JSON.stringify(st.lib)); return; } catch (e) {}
+    var slim = st.lib.map(function (x) { var c = {}, k; for (k in x) c[k] = x[k]; c.thumb = ""; return c; }); // the pictures are what fill it up
+    try { localStorage.setItem(LIB_KEY, JSON.stringify(slim)); st.lib = slim; } catch (e2) { say("Couldn't save your colours: no room left"); }
+  }
+  function libAt(id) { for (var i = 0; i < st.lib.length; i++) if (st.lib[i].id === id) return st.lib[i]; return null; }
+  function chosen() { return libAt(st.libPick); }
+
+  // A little picture of what the grade does, for colours copied off a clip with no frame to show:
+  // a black-to-white ramp with a band of skin under it.
+  var SWATCH = null;
+  function swatchSource() {
+    if (SWATCH) return SWATCH;
+    var w = 48, h = 27, c = document.createElement("canvas"); c.width = w; c.height = h;
+    var g = c.getContext("2d"), ramp = g.createLinearGradient(0, 0, w, 0);
+    ramp.addColorStop(0, "#14141a"); ramp.addColorStop(0.5, "#8a8a92"); ramp.addColorStop(1, "#f2f2f4");
+    g.fillStyle = ramp; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#c79c8e"; g.fillRect(0, h - 9, w, 9);
+    SWATCH = g.getImageData(0, 0, w, h);
+    return SWATCH;
+  }
+  function toUrl(out) {
+    var c = document.createElement("canvas"); c.width = out.width; c.height = out.height;
+    c.getContext("2d").putImageData(out, 0, 0);
+    return c.toDataURL("image/jpeg", 0.72);
+  }
+  function swatch(p) { var s = swatchSource(); return toUrl(G.grade(s, G.values(p), blank(s.width, s.height))); }
+  function thumbNow() { return st.fit ? toUrl(G.grade(st.fit, st.p, blank(st.fit.width, st.fit.height))) : swatch(st.p); }
+
+  function libButtons() {
+    var has = !!chosen();
+    $("gLibPaste").disabled = !has;
+    $("gLibCube").disabled = !has;
+    $("gLibOut").disabled = !st.lib.length;
+  }
+
+  function libDraw() {
+    var box = $("gLib"), shown = G.search(st.lib, st.libFind);
+    box.innerHTML = "";
+    $("gLibCount").textContent = !st.lib.length ? "" : shown.length === st.lib.length ? st.lib.length + " saved" : shown.length + " of " + st.lib.length;
+    if (!shown.length) {
+      var e = document.createElement("div"); e.className = "g-lib-empty";
+      e.textContent = st.lib.length ? "Nothing here by that name" : "No saved colours yet · Save this colour, or Copy from clips";
+      box.appendChild(e);
+    }
+    shown.forEach(function (s) {
+      var tile = document.createElement("div"); tile.className = "g-still" + (s.id === st.libPick ? " on" : "");
+      tile.setAttribute("data-id", s.id);
+      tile.title = s.from ? "From " + s.from : s.name;
+      var img = document.createElement("img"); img.alt = "";
+      img.src = s.thumb || s._sw || (s._sw = swatch(s.values));
+      var name = document.createElement("input"); name.value = s.name; name.readOnly = true; name.spellcheck = false;
+      name.title = "Double-click to rename";
+      var x = document.createElement("button"); x.className = "x"; x.textContent = "×"; x.title = "Forget this colour";
+      tile.appendChild(img); tile.appendChild(name); tile.appendChild(x);
+      if (s.lut) { var l = document.createElement("span"); l.className = "lut"; l.textContent = "LUT"; l.title = "This clip also had a LUT, and a script can't carry one across"; tile.appendChild(l); }
+      tile.addEventListener("click", function (ev) {
+        if (ev.target === x || (ev.target === name && !name.readOnly)) return;
+        libChoose(s.id);
+      });
+      x.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        st.lib = G.drop(st.lib, s.id);
+        if (st.libPick === s.id) st.libPick = null;
+        libStore(); libDraw(); libButtons(); say("Forgot " + s.name);
+      });
+      name.addEventListener("dblclick", function () { name.readOnly = false; name.select(); });
+      name.addEventListener("blur", function () {
+        if (name.readOnly) return;
+        name.readOnly = true;
+        st.lib = G.rename(st.lib, s.id, name.value);
+        libStore(); libDraw(); libButtons();
+        var now = libAt(s.id); if (now) say("Renamed to " + now.name);
+      });
+      name.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter") name.blur();
+        else if (ev.key === "Escape") { name.value = s.name; name.readOnly = true; name.blur(); }
+      });
+      box.appendChild(tile);
+    });
+  }
+
+  // Only the ring moves: drawing the grid again here would pull the tile out from under a
+  // double-click, and renaming would never start.
+  function libMark() {
+    var tiles = $("gLib").getElementsByClassName("g-still");
+    for (var i = 0; i < tiles.length; i++) tiles[i].className = "g-still" + (tiles[i].getAttribute("data-id") === st.libPick ? " on" : "");
+  }
+
+  function libChoose(id) {
+    var s = libAt(id); if (!s) return;
+    st.libPick = id; st.p = G.values(s.values); st.look = null;
+    refresh(); libMark(); libButtons();
+    say(s.name + " loaded · Paste on clips, or Apply for the clip at the playhead");
+  }
+
+  function partChips() {
+    var box = $("gLibParts"); box.innerHTML = "";
+    G.PARTS.forEach(function (p) {
+      var b = document.createElement("button");
+      b.textContent = p.name; b.className = st.parts.indexOf(p.id) >= 0 ? "on" : "";
+      b.title = "Paste the " + p.name.toLowerCase() + " controls";
+      b.addEventListener("click", function () {
+        var i = st.parts.indexOf(p.id);
+        if (i < 0) st.parts.push(p.id);
+        else if (st.parts.length > 1) st.parts.splice(i, 1);
+        else return say("Keep at least one part on");
+        partChips();
+      });
+      box.appendChild(b);
+    });
+  }
+
+  $("gLibFind").addEventListener("input", function () { st.libFind = $("gLibFind").value; libDraw(); });
+
+  $("gLibSave").addEventListener("click", function () {
+    var from = st.info && st.info.here ? st.info.here.name : "";
+    var base = st.look ? st.look.charAt(0).toUpperCase() + st.look.slice(1) : from || "Colour";
+    var s = G.still({ name: base, values: st.p, thumb: thumbNow(), from: from }, st.lib);
+    st.lib = G.keep(st.lib, s); st.libPick = s.id;
+    libStore(); libDraw(); libButtons();
+    say("Saved as " + s.name);
+  });
+
+  $("gLibCopy").addEventListener("click", function () {
+    say("Reading the colour off the clips…", true);
+    run("pr.gradeReadMany").then(function (r) {
+      var got = 0;
+      r.data.clips.forEach(function (c) {
+        if (!c.had) return;
+        var s = G.still({ name: c.name, from: c.name, values: c.values, raw: c.values, lut: c.lut }, st.lib);
+        s.thumb = swatch(s.values);
+        st.lib = G.keep(st.lib, s); st.libPick = s.id; got++;
+      });
+      libStore(); libDraw(); libButtons();
+      var skipped = r.data.clips.length - got;
+      say("Copied " + got + (got === 1 ? " colour" : " colours") + (skipped ? " · " + skipped + " with no Lumetri Color left out" : ""));
+    }).catch(function (m) { say(String(m)); });
+  });
+
+  $("gLibPaste").addEventListener("click", function () {
+    var s = chosen(); if (!s) return;
+    var vals = G.toPaste(s, st.parts), n = 0, k;
+    for (k in vals) n++;
+    if (!n) return say("Nothing to paste in those parts");
+    say("Pasting " + s.name + "…", true);
+    run("pr.gradeRead").then(function (r) {
+      if (!r.data.ids.length) throw "Select clips, or park the playhead on one";
+      return run("pr.gradeApply", { ids: r.data.ids, values: vals });
+    }).then(function (r) {
+      say(r.msg.replace(/^Graded/, s.name + " on") + (s.lut ? " · its LUT stays behind" : ""));
+    }).catch(function (m) { say(String(m)); });
+  });
+
+  $("gLibCube").addEventListener("click", function () {
+    var s = chosen(); if (!s) return;
+    try {
+      var name = G.fileName(s.name), file = writeInto("LUTs", name + ".cube", G.cube(G.values(s.values), 33, name));
+      if (file) say("Saved " + file + " · in Lumetri: Creative › Look › Browse");
+    } catch (e) { say("Couldn't save the LUT: " + e.message); }
+  });
+
+  $("gLibOut").addEventListener("click", function () {
+    try {
+      var name = G.fileName("HaloCut colours " + new Date().toISOString().slice(0, 10));
+      var file = writeInto("Colours", name + ".json", G.toFile(st.lib));
+      if (file) say("Saved " + st.lib.length + " colours to " + file);
+    } catch (e) { say("Couldn't save the file: " + e.message); }
+  });
+
+  function takeFile(text) {
+    var got;
+    try { got = G.fromFile(text); } catch (e) { return say("That is not a HaloCut colours file"); }
+    got.forEach(function (s) {
+      var fresh = G.still({ name: s.name, values: s.values, raw: s.raw, lut: s.lut, from: s.from }, st.lib);
+      st.lib = G.keep(st.lib, fresh);
+    });
+    libStore(); libDraw(); libButtons();
+    say("Loaded " + got.length + (got.length === 1 ? " colour" : " colours"));
+  }
+  $("gLibIn").addEventListener("click", function () {
+    if (window.cep && window.cep.fs && window.cep.fs.showOpenDialog && req) {
+      var res = window.cep.fs.showOpenDialog(false, false, "HaloCut colours", "", ["json"]);
+      if (!res || res.err || !res.data || !res.data.length) return;
+      try { takeFile(req("fs").readFileSync(res.data[0], "utf8")); } catch (e) { say("Couldn't read that file: " + e.message); }
+    } else $("gLibFile").click();
+  });
+  $("gLibFile").addEventListener("change", function () {
+    var f = $("gLibFile").files[0]; if (!f) return;
+    var rd = new FileReader();
+    rd.onload = function () { takeFile(rd.result); };
+    rd.onerror = function () { say("Couldn't read that file"); };
+    rd.readAsText(f);
+    $("gLibFile").value = "";
   });
 
   // ---- match ----------------------------------------------------------------------------------------
@@ -327,6 +534,7 @@
   window.addEventListener("resize", function () { st.small = null; draw(); });
   window.onHaloReady = function () { if (window.HaloBridge) grab(); };
   buildSliders();
+  libLoad(); partChips(); libDraw(); libButtons();
   var demo = standIn();
   demo.onload = function () { if (!st.img) { setPicture(demo, 960, 540); refresh(); } };
   refresh();

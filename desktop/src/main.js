@@ -1272,7 +1272,8 @@ app.whenReady().then(() => {
 
   front = new FrontApp();
   front.setApps(config.data.apps);
-  front.on('change', () => { updateBlocking(); pushStatus(); });
+  // Which Premiere is in front decides which Premiere a tool reaches, while both are open
+  front.on('change', () => { bridge.setFront(front.appId(), front.bundleId); updateBlocking(); pushStatus(); });
   front.start();
   commandKeys.watch((list) => { commandShortcuts = list; updateBlocking(); });
 

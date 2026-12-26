@@ -36,9 +36,22 @@ There, set the button to its plain default (Back / Forward, or a generic button)
 - The panel shows a message when a tool fails. Read it there.
 - After installing a new version, close and reopen the panel, or restart the Adobe app.
 
+## A tool says "Open a sequence first" while a sequence is open
+
+Two releases of Premiere installed, both open at once (2026 and 2027, say). There is one CEP folder, so both load
+the same HaloCut panel and both announce themselves as "Premiere Pro".
+
+HaloCut now sends each tool to the Premiere that is **in front**, and **Settings › Setup & help › Connections** says where a
+tool would land when more than one is open ("Tools go to 27.0.1 · also open: 26.5.4"). Before 0.2.17 it kept one
+Premiere only — whichever connected last — so a click in 2027 could run in 2026, where nothing was open.
+
+If it still happens: check that line in Settings, and that the sequence is open in the Premiere it names. On Windows
+HaloCut cannot read the release from the app in front, so it uses the Premiere whose panel connected last; close the
+one you are not using.
+
 ## The panel is blank or missing
 
-- **Settings › Setup › Install**, then restart the Adobe app.
+- **Settings › Setup & help › Install**, then restart the Adobe app.
 - Look under **Window › Extensions › HaloCut**.
 
 ## A trigger or an added app disappeared from Settings

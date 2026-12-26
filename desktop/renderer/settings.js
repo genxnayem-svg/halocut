@@ -1213,7 +1213,12 @@
       const el = $(`conn${id}`);
       const c = s.bridge[id];
       el.querySelector('.dot').classList.toggle('on', !!c);
-      el.querySelector('.muted').textContent = c ? `Connected · ${c.appVersion}` : 'Not running';
+      // With two releases of the same app open, say which one a tool would actually reach: both load the one
+      // panel out of the single CEP folder, so "connected" alone would not tell you where a click lands.
+      var many = c && c.all && c.all.length > 1;
+      el.querySelector('.muted').textContent = !c ? 'Not running'
+        : many ? `Tools go to ${c.appVersion} · also open: ${c.all.filter((x) => !x.active).map((x) => x.appVersion).join(', ')}`
+          : `Connected · ${c.appVersion}`;
     });
     $('connFront').querySelector('.muted').textContent = s.frontApp || '—';
     const blocked = /(Accessibility|Input Monitoring) is off/.exec(s.inputError || '');

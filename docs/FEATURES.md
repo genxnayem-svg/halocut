@@ -62,8 +62,16 @@ Slow moment and Clear ramp are on the wheel's Speed segment too.
 
 Grade also holds **Your colours**, a library of grades kept the way DaVinci keeps stills.
 Save the grade on the sliders, or Copy from clips to read the Lumetri Color off every selected clip at once, one saved colour each.
-Click one to load it; Paste on clips writes it to as many clips as you like, with Light, Colour and Finish each on or off.
+Click one to load it; Paste on clips writes it to as many clips as you like, with Light, Colour, Finish and Secondary each on or off.
 Search the names, rename a colour by double-clicking it, download one as a .cube LUT or all of them as a file, and load a file back.
+
+The sliders are Lumetri Color's own, in Lumetri's own six sections: Basic Correction, Creative, Curves,
+Color Wheels & Match, HSL Secondary and Vignette. Every numeric control Lumetri has is there — 26 of them,
+each travelling as far as Lumetri's own slider does, with a box beside it for the larger numbers Lumetri
+accepts when you type them. Curves and the colour wheels hold no numbers: Premiere keeps each as one block
+of its own data that no panel can read or write, so those two sections say so and point at the .cube route
+instead. HaloCut's picture of the grade models the twelve tone and colour controls; Premiere renders the rest.
+A ready-made look sets those twelve and leaves your vignette, sharpening and HSL Secondary alone.
 Copy colour and Paste colour are on the wheel as well, for one grade at a time.
 
 After Effects: Kit, Type, Accents, Vector, Flow, Resize, and the shared ones.

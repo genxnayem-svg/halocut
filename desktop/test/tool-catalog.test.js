@@ -29,7 +29,12 @@ assert.strictEqual(pr.filter((i) => i.label === 'Warm').length, 1);
 assert.strictEqual(by('pr.look.warm').group, 'looks');
 {
   const { tools: own } = require('../src/tools'), G = require('../../extension/client/grade-core');
-  for (const l of G.LOOKS) assert.deepStrictEqual(own[`pr.look.${l.id}`].args.values, G.look(l.id), `${l.name}: the same values as HaloCut Grade`);
+  for (const l of G.LOOKS) {
+    const sent = own[`pr.look.${l.id}`].args.values, full = G.look(l.id);
+    assert.deepStrictEqual(Object.keys(sent).slice().sort(), G.KEYS.slice().sort(),
+      `${l.name}: writes the twelve tone and colour controls, naming nothing else, so the rest of Lumetri survives it`);
+    for (const k of G.KEYS) assert.strictEqual(sent[k], full[k], `${l.name}: ${k} is what HaloCut Grade would set`);
+  }
 }
 assert.ok(inGroup('looks').some((i) => i.id.startsWith('custom.PPRO.motion:')) && pr.some((i) => i.id.startsWith('custom.PPRO.cut:')));
 assert.ok(by('custom.PPRO.cmd:closeGapHere') || by('custom.PPRO.cmd:gapHere'), 'HaloCut commands too');

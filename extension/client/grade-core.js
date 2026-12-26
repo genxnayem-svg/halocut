@@ -3,10 +3,56 @@
  * approximation of Lumetri; Premiere renders the exact result.
  * © 2026 Imtayz Nayem */
 (function (root) {
-  var KEYS = ["exposure", "contrast", "highlights", "shadows", "whites", "blacks", "temperature", "tint", "saturation", "vibrance", "faded", "vignette"];
-  var NEUTRAL = { exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, temperature: 0, tint: 0, saturation: 100, vibrance: 0, faded: 0, vignette: 0 };
-  var RANGES = { exposure: [-4, 4, 0.05], contrast: [-100, 100, 1], highlights: [-100, 100, 1], shadows: [-100, 100, 1], whites: [-100, 100, 1],
-    blacks: [-100, 100, 1], temperature: [-100, 100, 1], tint: [-100, 100, 1], saturation: [0, 200, 1], vibrance: [-100, 100, 1], faded: [0, 100, 1], vignette: [-3, 3, 0.05] };
+  // Every numeric control Lumetri Color has, in the panel's own order, with Lumetri's own sections, names,
+  // slider travel and typing limits. Taken from Premiere's Lumetri preset file, not from memory: `slider` is
+  // the range Lumetri's own slider covers, `hard` the range it will accept a typed number in. A clip graded
+  // past the slider in Premiere reads back whole, because values are held to `hard`, never to `slider`.
+  // preview: the controls HaloCut's own picture of the grade models. The rest are written to the clip and
+  // read back, but Premiere alone renders them, so they do not move the preview or the .cube export.
+  var CONTROLS = [
+    { key: "exposure", label: "Exposure", section: "basic", slider: [-5, 5, 0.05], hard: [-7, 7], at: 0, preview: true },
+    { key: "contrast", label: "Contrast", section: "basic", slider: [-100, 100, 1], hard: [-150, 150], at: 0, preview: true },
+    { key: "highlights", label: "Highlights", section: "basic", slider: [-100, 100, 1], hard: [-150, 150], at: 0, preview: true },
+    { key: "shadows", label: "Shadows", section: "basic", slider: [-100, 100, 1], hard: [-150, 150], at: 0, preview: true },
+    { key: "whites", label: "Whites", section: "basic", slider: [-100, 100, 1], hard: [-150, 150], at: 0, preview: true },
+    { key: "blacks", label: "Blacks", section: "basic", slider: [-100, 100, 1], hard: [-150, 150], at: 0, preview: true },
+    { key: "temperature", label: "Temperature", section: "basic", slider: [-100, 100, 1], hard: [-150, 150], at: 0, preview: true },
+    { key: "tint", label: "Tint", section: "basic", slider: [-100, 100, 1], hard: [-150, 150], at: 0, preview: true },
+    { key: "saturation", label: "Saturation", section: "basic", slider: [0, 300, 1], hard: [0, 300], at: 100, preview: true },
+    { key: "intensity", label: "Intensity", section: "creative", slider: [0, 200, 1], hard: [0, 200], at: 100 },
+    { key: "faded", label: "Faded film", section: "creative", slider: [0, 150, 1], hard: [0, 150], at: 0, preview: true },
+    { key: "sharpen", label: "Sharpen", section: "creative", slider: [-100, 100, 1], hard: [-100, 100], at: 0 },
+    { key: "vibrance", label: "Vibrance", section: "creative", slider: [-100, 100, 1], hard: [-100, 100], at: 0, preview: true },
+    { key: "creativeSaturation", label: "Saturation", section: "creative", slider: [0, 300, 1], hard: [0, 300], at: 100 },
+    { key: "tintBalance", label: "Tint balance", section: "creative", slider: [-100, 100, 1], hard: [-150, 150], at: 0 },
+    { key: "hslDenoise", label: "Denoise", section: "secondary", slider: [0, 100, 1], hard: [0, 100], at: 0 },
+    { key: "hslBlur", label: "Blur", section: "secondary", slider: [0, 1000, 1], hard: [0, 1000], at: 0 },
+    { key: "hslTemperature", label: "Temperature", section: "secondary", slider: [-100, 100, 1], hard: [-300, 300], at: 0 },
+    { key: "hslTint", label: "Tint", section: "secondary", slider: [-100, 100, 1], hard: [-300, 300], at: 0 },
+    { key: "hslContrast", label: "Contrast", section: "secondary", slider: [-100, 100, 1], hard: [-150, 150], at: 0 },
+    { key: "hslSharpen", label: "Sharpen", section: "secondary", slider: [-100, 100, 1], hard: [-100, 100], at: 0 },
+    { key: "hslSaturation", label: "Saturation", section: "secondary", slider: [0, 300, 1], hard: [0, 300], at: 100 },
+    { key: "vignette", label: "Amount", section: "vignette", slider: [-3, 3, 0.05], hard: [-5, 5], at: 0, preview: true },
+    { key: "midpoint", label: "Midpoint", section: "vignette", slider: [0, 100, 1], hard: [0, 100], at: 50 },
+    { key: "roundness", label: "Roundness", section: "vignette", slider: [-100, 100, 1], hard: [-100, 100], at: 0 },
+    { key: "feather", label: "Feather", section: "vignette", slider: [0, 100, 1], hard: [0, 100], at: 50 }
+  ];
+  // Lumetri's own sections, in its own order. `note` marks the two that hold no numbers at all: Premiere keeps
+  // curves and colour wheels as one block of its own data per section, which a panel can neither read nor write.
+  var SECTIONS = [
+    { id: "basic", name: "Basic Correction" },
+    { id: "creative", name: "Creative" },
+    { id: "curves", name: "Curves", note: "Premiere keeps the curves as its own data, closed to panels. Grade the curve shape here with the sliders, then save it as a .cube and load that into Input LUT." },
+    { id: "wheels", name: "Color Wheels & Match", note: "Same for the wheels. Temperature, Tint and Tint balance reach for most of what they do." },
+    { id: "secondary", name: "HSL Secondary", note: "Pick the key itself in Premiere; these shape what the key lets through." },
+    { id: "vignette", name: "Vignette" }
+  ];
+  var ALL = [], KEYS = [], NEUTRAL = {}, RANGES = {}, HARD = {}, LABELS = {}, CONTROL = {};
+  for (var ci = 0; ci < CONTROLS.length; ci++) {
+    var cc = CONTROLS[ci];
+    ALL.push(cc.key); if (cc.preview) KEYS.push(cc.key);
+    NEUTRAL[cc.key] = cc.at; RANGES[cc.key] = cc.slider; HARD[cc.key] = cc.hard; LABELS[cc.key] = cc.label; CONTROL[cc.key] = cc;
+  }
   var LOOKS = [
     { id: "clean", name: "Clean", v: { contrast: 10, whites: 6, blacks: -6, vibrance: 18 } },
     { id: "warm", name: "Warm", v: { temperature: 18, tint: 4, contrast: 8, saturation: 106, vibrance: 8 } },
@@ -17,10 +63,12 @@
   ];
   var SKIN_ANGLE = 123; // degrees on the vectorscope, from +Cb toward +Cr
 
-  function values(v) { var o = {}; for (var i = 0; i < KEYS.length; i++) o[KEYS[i]] = v && v[KEYS[i]] !== undefined ? +v[KEYS[i]] : NEUTRAL[KEYS[i]]; return o; }
+  function values(v) { var o = {}; for (var i = 0; i < ALL.length; i++) o[ALL[i]] = v && v[ALL[i]] !== undefined ? +v[ALL[i]] : NEUTRAL[ALL[i]]; return o; }
   function look(id) { for (var i = 0; i < LOOKS.length; i++) if (LOOKS[i].id === id) return values(LOOKS[i].v); return values(); }
   function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-  function clampKey(k, v) { var r = RANGES[k]; return Math.max(r[0], Math.min(r[1], v)); }
+  // Held to what Lumetri itself accepts, not to where its slider stops: a clip graded past the slider
+  // in Premiere reads back into HaloCut whole instead of being quietly pulled in.
+  function clampKey(k, v) { var r = HARD[k] || RANGES[k]; return Math.max(r[0], Math.min(r[1], v)); }
 
   // sRGB in and out
   var TO_LIN = new Float32Array(256), DISP = new Float32Array(4098);
@@ -131,7 +179,7 @@
     return tidy(p);
   }
 
-  function tidy(p) { var o = values(p); for (var i = 0; i < KEYS.length; i++) { var k = KEYS[i], st = RANGES[k][2]; o[k] = Math.round(clampKey(k, o[k]) / st) * st; o[k] = Math.round(o[k] * 1000) / 1000; } return o; }
+  function tidy(p) { var o = values(p); for (var i = 0; i < ALL.length; i++) { var k = ALL[i], st = RANGES[k][2]; o[k] = Math.round(clampKey(k, o[k]) / st) * st; o[k] = Math.round(o[k] * 1000) / 1000; } return o; }
 
   // Click on something that should be grey: temperature and tint that make it so.
   function neutralAt(p, rgb) {
@@ -224,7 +272,8 @@
   var PARTS = [
     { id: "light", name: "Light", keys: ["exposure", "contrast", "highlights", "shadows", "whites", "blacks"] },
     { id: "colour", name: "Colour", keys: ["temperature", "tint", "saturation", "vibrance", "creativeSaturation", "tintBalance"] },
-    { id: "finish", name: "Finish", keys: ["faded", "vignette", "intensity", "sharpen", "midpoint", "roundness", "feather"] }
+    { id: "finish", name: "Finish", keys: ["faded", "vignette", "intensity", "sharpen", "midpoint", "roundness", "feather"] },
+    { id: "secondary", name: "Secondary", keys: ["hslDenoise", "hslBlur", "hslTemperature", "hslTint", "hslContrast", "hslSharpen", "hslSaturation"] }
   ];
   var MAX_STILLS = 60;
 
@@ -335,7 +384,8 @@
     return s.slice(0, 60) || "HaloCut colour";
   }
 
-  var api = { KEYS: KEYS, NEUTRAL: NEUTRAL, RANGES: RANGES, LOOKS: LOOKS, SKIN_ANGLE: SKIN_ANGLE, values: values, look: look, tidy: tidy,
+  var api = { KEYS: KEYS, ALL: ALL, CONTROLS: CONTROLS, CONTROL: CONTROL, SECTIONS: SECTIONS, HARD: HARD, LABELS: LABELS,
+    NEUTRAL: NEUTRAL, RANGES: RANGES, LOOKS: LOOKS, SKIN_ANGLE: SKIN_ANGLE, values: values, look: look, tidy: tidy,
     prepare: prepare, pixel: pixel, grade: grade, luma: luma, chroma: chroma, hueOf: hueOf, stats: stats, match: match,
     neutralAt: neutralAt, skinAt: skinAt, whiteAt: whiteAt, blackAt: blackAt, auto: auto, cube: cube,
     PARTS: PARTS, MAX_STILLS: MAX_STILLS, partKeys: partKeys, toPaste: toPaste, freeName: freeName, still: still,

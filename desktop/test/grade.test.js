@@ -65,12 +65,11 @@ assert.ok(lut[5].startsWith('0.06'), 'red changes fastest');
 assert.deepStrictEqual(G.look('mono').saturation, 0);
 
 // ---- the colour library ---------------------------------------------------------------------
-assert.deepStrictEqual(G.PARTS.map((p) => p.id), ['light', 'colour', 'finish'], 'three parts, in the panel order');
+assert.deepStrictEqual(G.PARTS.map((p) => p.id), ['light', 'colour', 'finish', 'secondary'], 'four parts, in the panel order');
 const allKeys = G.partKeys();
-for (const k of G.KEYS) assert.ok(allKeys.includes(k), `${k} belongs to a part`);
+for (const k of G.ALL) assert.ok(allKeys.includes(k), `${k} belongs to a part`);
 assert.strictEqual(new Set(allKeys).size, allKeys.length, 'no key in two parts');
-for (const k of ['creativeSaturation', 'tintBalance', 'intensity', 'sharpen', 'midpoint', 'roundness', 'feather'])
-  assert.ok(allKeys.includes(k), `${k} travels too, though no slider shows it`);
+assert.strictEqual(allKeys.length, G.ALL.length, 'a part holds no key that is not a control');
 
 // a still keeps the sliders, and the whole set read off the clip
 const raw = { exposure: 0.4, temperature: 20, saturation: 120, sharpen: 30, midpoint: 42, roundness: 11 };
@@ -78,7 +77,9 @@ let one = G.still({ name: 'Shot 3', values: raw, raw, from: 'Shot 3.mov', lut: t
 assert.strictEqual(one.name, 'Shot 3');
 assert.strictEqual(one.values.exposure, 0.4);
 assert.strictEqual(one.values.contrast, 0, 'the rest come back neutral');
-assert.strictEqual(one.values.sharpen, undefined, 'the sliders hold only their twelve');
+assert.strictEqual(one.values.sharpen, 30, 'every Lumetri control has a slider now, so a saved colour holds it');
+assert.strictEqual(one.values.hslSaturation, 100, 'a control the clip never had is saved at its own neutral');
+assert.strictEqual(Object.keys(one.values).length, G.ALL.length, 'a saved colour holds the whole panel');
 assert.ok(one.lut && one.from === 'Shot 3.mov' && one.at === 1000);
 
 // paste: everything, or only the parts that are ticked

@@ -10,8 +10,15 @@
 #gScope { height: 150px; }
 .g-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .g-bar .chips { margin: 6px 0; }
-.sliders label { grid-template-columns: 86px 1fr 44px; }
+.sliders label { grid-template-columns: 86px 1fr 50px; }
 .sliders label.moved span { color: var(--text); }
+/* the typed value: Lumetri takes numbers past where its slider stops, so this box does too */
+.g-num { width: 100%; min-width: 0; background: transparent; border: 1px solid transparent; border-radius: 5px;
+  color: var(--text); font: 600 11px ui-monospace, Menlo, monospace; text-align: right; padding: 2px 3px; }
+.g-num:hover { border-color: var(--line); }
+.g-num:focus { border-color: var(--line); background: rgba(0, 0, 0, .3); outline: none; }
+.g-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.g-note { color: var(--muted); font-size: 10.5px; line-height: 1.45; margin: 2px 0 6px; }
 .g-match { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: center; }
 .g-ref { width: 96px; height: 54px; border-radius: 8px; border: 1px dashed var(--line); display: grid; place-items: center; overflow: hidden; background: rgba(0, 0, 0, .25); }
 .g-ref span { color: var(--muted); font-size: 10px; }

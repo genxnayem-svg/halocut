@@ -4,18 +4,23 @@
   var $ = function (id) { return document.getElementById(id); };
   var G = window.HaloGrade;
   var req = window.cep_node ? window.cep_node.require : window.require;
-  var LABELS = { exposure: "Exposure", contrast: "Contrast", highlights: "Highlights", shadows: "Shadows", whites: "Whites", blacks: "Blacks",
-    temperature: "Temperature", tint: "Tint", saturation: "Saturation", vibrance: "Vibrance", faded: "Faded film", vignette: "Vignette" };
-  var GROUPS = { gLight: ["exposure", "contrast", "highlights", "shadows", "whites", "blacks"], gColour: ["temperature", "tint", "saturation", "vibrance"], gFinish: ["faded", "vignette"] };
+  // In the panel each control is labelled the way Lumetri labels it, so Saturation appears three times, once per
+  // section. The status line has no section to sit under, so there a repeated label carries its section with it.
+  var LABELS = {}, SECTION_OF = {}, seen = {};
+  G.SECTIONS.forEach(function (s) { SECTION_OF[s.id] = s.name; });
+  G.CONTROLS.forEach(function (c) { seen[c.label] = (seen[c.label] || 0) + 1; });
+  G.CONTROLS.forEach(function (c) { LABELS[c.key] = seen[c.label] > 1 ? c.label + " (" + SECTION_OF[c.section] + ")" : c.label; });
   var VIEWS = [{ id: "after", name: "After" }, { id: "before", name: "Before" }, { id: "split", name: "Split" }];
   var PICKS = [{ id: "grey", name: "Grey" }, { id: "skin", name: "Skin" }, { id: "white", name: "White" }, { id: "black", name: "Black" }];
   var SCOPES = [{ id: "wave", name: "Waveform" }, { id: "parade", name: "Parade" }, { id: "vector", name: "Vectorscope" }, { id: "hist", name: "Histogram" }];
   var st = { p: G.values(), img: null, small: null, sample: null, view: "after", split: 0.5, falseColour: false, pick: null, scope: "wave",
     ref: null, info: null, look: null, busy: false, frame: { w: 1920, h: 1080 },
-    lib: [], libPick: null, libFind: "", parts: ["light", "colour", "finish"] };
+    lib: [], libPick: null, libFind: "", parts: ["light", "colour", "finish", "secondary"] };
 
   function say(t, busy) { $("gSum").className = "sum" + (busy ? " busy" : ""); $("gSumText").textContent = t; }
   function fmt(k, v) { return k === "exposure" || k === "vignette" ? (v > 0 ? "+" : "") + (+v).toFixed(2) : String(Math.round(v)); }
+  // the same number for a box you can type in: no leading "+", which an input[type=number] will not take
+  function typed(k, v) { return G.RANGES[k][2] < 1 ? String(+(+v).toFixed(2)) : String(Math.round(v)); }
 
   // ---- pictures --------------------------------------------------------------------------------
   function pixels(img, w, h) {
@@ -164,7 +169,7 @@
       if (!rgb) return;
       var was = st.p;
       st.p = st.pick === "grey" ? G.neutralAt(st.p, rgb) : st.pick === "skin" ? G.skinAt(st.p, rgb) : st.pick === "white" ? G.whiteAt(st.p, rgb) : G.blackAt(st.p, rgb);
-      var moved = G.KEYS.filter(function (k) { return was[k] !== st.p[k]; }).map(function (k) { return LABELS[k] + " " + fmt(k, st.p[k]); });
+      var moved = G.ALL.filter(function (k) { return was[k] !== st.p[k]; }).map(function (k) { return LABELS[k] + " " + fmt(k, st.p[k]); });
       say(moved.length ? moved.join(" · ") : "Already there");
       st.look = null; refresh();
       return;
@@ -185,25 +190,44 @@
     });
   }
 
+  // Lumetri's own six sections. Each row is a slider that travels as far as Lumetri's does, next to a box you
+  // can type a bigger number into — Lumetri accepts those too, and the slider simply sits at its end.
+  function sliderRow(c) {
+    var k = c.key, row = document.createElement("label"), name = document.createElement("span"),
+      input = document.createElement("input"), num = document.createElement("input");
+    name.textContent = c.label;
+    input.type = "range"; input.min = c.slider[0]; input.max = c.slider[1]; input.step = c.slider[2]; input.id = "gs-" + k;
+    num.type = "number"; num.className = "g-num"; num.min = c.hard[0]; num.max = c.hard[1]; num.step = c.slider[2]; num.id = "gn-" + k;
+    row.title = c.preview ? "Double-click to reset" : "Double-click to reset · Premiere renders this one, the preview above does not";
+    input.addEventListener("input", function () { st.p[k] = +input.value; st.look = null; sync(); draw(); });
+    num.addEventListener("change", function () {
+      var v = parseFloat(num.value);
+      st.p[k] = isNaN(v) ? G.NEUTRAL[k] : Math.max(c.hard[0], Math.min(c.hard[1], v));
+      st.look = null; sync(); draw();
+    });
+    row.addEventListener("dblclick", function (e) { if (e.target !== num) { st.p[k] = G.NEUTRAL[k]; st.look = null; refresh(); } });
+    row.appendChild(name); row.appendChild(input); row.appendChild(num);
+    return row;
+  }
   function buildSliders() {
-    Object.keys(GROUPS).forEach(function (box) {
-      $(box).innerHTML = "";
-      GROUPS[box].forEach(function (k) {
-        var r = G.RANGES[k], row = document.createElement("label"), name = document.createElement("span"), input = document.createElement("input"), out = document.createElement("b");
-        name.textContent = LABELS[k]; input.type = "range"; input.min = r[0]; input.max = r[1]; input.step = r[2]; input.id = "gs-" + k;
-        row.title = "Double-click to reset";
-        input.addEventListener("input", function () { st.p[k] = +input.value; st.look = null; sync(); draw(); });
-        row.addEventListener("dblclick", function () { st.p[k] = G.NEUTRAL[k]; st.look = null; refresh(); });
-        row.appendChild(name); row.appendChild(input); row.appendChild(out);
-        $(box).appendChild(row);
-      });
+    var panel = $("gPanel"); panel.innerHTML = "";
+    G.SECTIONS.forEach(function (sec) {
+      var head = document.createElement("div"); head.className = "section"; head.textContent = sec.name;
+      panel.appendChild(head);
+      if (sec.note) { var p = document.createElement("p"); p.className = "g-note"; p.textContent = sec.note; panel.appendChild(p); }
+      var mine = G.CONTROLS.filter(function (c) { return c.section === sec.id; });
+      if (!mine.length) return;
+      var box = document.createElement("div"); box.className = "sliders"; box.id = "gsec-" + sec.id;
+      mine.forEach(function (c) { box.appendChild(sliderRow(c)); });
+      panel.appendChild(box);
     });
   }
   function sync() {
-    G.KEYS.forEach(function (k) {
-      var input = $("gs-" + k); if (!input) return;
+    G.ALL.forEach(function (k) {
+      var input = $("gs-" + k), num = $("gn-" + k); if (!input) return;
       if (+input.value !== st.p[k]) input.value = st.p[k];
-      input.nextSibling.textContent = fmt(k, st.p[k]);
+      // plain digits, never fmt's leading "+": a number box refuses "+7.00" and goes blank
+      if (document.activeElement !== num && parseFloat(num.value) !== st.p[k]) num.value = typed(k, st.p[k]);
       input.parentNode.className = st.p[k] !== G.NEUTRAL[k] ? "moved" : "";
     });
   }
@@ -213,8 +237,11 @@
     chips("gPicks", PICKS, st.pick, function (id) { st.pick = st.pick === id ? null : id; });
     chips("gScopes", SCOPES, st.scope, function (id) { st.scope = id; });
     chips("gLooks", [{ id: "auto", name: "Auto" }].concat(G.LOOKS), st.look, function (id) {
-      if (id === "auto") { if (st.fit) st.p = G.auto(st.fit); }
-      else st.p = G.look(id);
+      if (id === "auto" && !st.fit) return;
+      // A look is a tone-and-colour recipe: it sets those twelve and leaves the rest of Lumetri as you had it,
+      // the same twelve the Looks tools on the wheel write. Your vignette and HSL Secondary survive the click.
+      var from = id === "auto" ? G.auto(st.fit) : G.look(id);
+      for (var i = 0; i < G.KEYS.length; i++) st.p[G.KEYS[i]] = from[G.KEYS[i]];
       st.look = id;
     });
     $("gStage").className = st.pick ? "picking" : st.view === "split" ? "splitting" : "";

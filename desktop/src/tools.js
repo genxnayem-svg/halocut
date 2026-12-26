@@ -136,7 +136,9 @@ PR_MATTES.forEach(([name, color]) => {
   };
 });
 
-// Ready-made looks, one click onto the selected clips (the same values as HaloCut Grade's)
+// Ready-made looks, one click onto the selected clips (the same values as HaloCut Grade's).
+// A look writes these twelve and names nothing else, so a clip's vignette, sharpening and HSL Secondary
+// survive it. grade.test.js holds this list to HaloCut Grade's own, so the two can't drift apart.
 const NEUTRAL = { exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, temperature: 0, tint: 0, saturation: 100, vibrance: 0, faded: 0, vignette: 0 };
 [['Clean', { contrast: 10, whites: 6, blacks: -6, vibrance: 18 }], ['Warm', { temperature: 18, tint: 4, contrast: 8, saturation: 106, vibrance: 8 }],
   ['Cool', { temperature: -20, tint: -3, contrast: 6, highlights: -8 }], ['Punchy', { contrast: 28, whites: 12, blacks: -14, shadows: 8, vibrance: 28 }],

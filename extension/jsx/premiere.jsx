@@ -2037,10 +2037,16 @@
     shadows: ["Shadows"], whites: ["Whites"], blacks: ["Blacks"], saturation: ["Saturation"], vibrance: ["Vibrance"],
     faded: ["Faded Film"], vignette: ["Amount", "Vignette"],
     intensity: ["Intensity", "Creative"], sharpen: ["Sharpen", "Creative"], creativeSaturation: ["Saturation", "Creative"], tintBalance: ["Tint Balance", "Creative"],
-    midpoint: ["Midpoint", "Vignette"], roundness: ["Roundness", "Vignette"], feather: ["Feather", "Vignette"]
+    midpoint: ["Midpoint", "Vignette"], roundness: ["Roundness", "Vignette"], feather: ["Feather", "Vignette"],
+    // HSL Secondary. Lumetri repeats Temperature, Tint, Contrast, Sharpen and Saturation down here, so each of
+    // these is anchored to its own group header and found after it — "Correction", never "Basic Correction".
+    hslDenoise: ["Denoise", "Refine"], hslBlur: ["Blur", "Refine"],
+    hslTemperature: ["Temperature", "Correction"], hslTint: ["Tint", "Correction"], hslContrast: ["Contrast", "Correction"],
+    hslSharpen: ["Sharpen", "Correction"], hslSaturation: ["Saturation", "Correction"]
   };
   var LUMETRI_NEUTRAL = { temperature: 0, tint: 0, exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, saturation: 100, vibrance: 0, faded: 0, vignette: 0,
-    intensity: 100, sharpen: 0, creativeSaturation: 100, tintBalance: 0, midpoint: 50, roundness: 0, feather: 50 };
+    intensity: 100, sharpen: 0, creativeSaturation: 100, tintBalance: 0, midpoint: 50, roundness: 0, feather: 50,
+    hslDenoise: 0, hslBlur: 0, hslTemperature: 0, hslTint: 0, hslContrast: 0, hslSharpen: 0, hslSaturation: 100 };
 
   function lumetri(item, add) {
     var c = component(item, "AE.ADBE Lumetri", "Lumetri Color");

@@ -117,6 +117,11 @@ function statusSnapshot() {
     canBlock: input ? input.canBlock() : false,
     seenButtons: [...seenButtons],
     version: app.getVersion(),
+    // what the last check found, so the Updates card says the same thing as the menu-bar item
+    update: update && update.newer ? { version: update.version, notes: update.notes, page: update.page } : null,
+    updating,
+    updateChecked: updateCheckedAt,
+    updateError: updateError,
     paused: config.data.paused,
     extensionInstalled: fs.existsSync(extensionTarget()),
   };
@@ -619,6 +624,7 @@ function writeTheme() {
 const UPDATE_EVERY = 6 * 60 * 60 * 1000;
 let update = null; // { newer, version, download, page, notes, file } from the last check
 let updating = false;
+let updateCheckedAt = 0, updateError = ''; // for the Updates card in Settings
 const updateRepo = () => {
   try { return Updates.repoOf(require(path.join(__dirname, '../package.json')).repository); } catch { return ''; }
 };
@@ -629,6 +635,7 @@ async function installUpdate() {
   if (updating || !update || !update.newer) return;
   updating = true;
   updateTray();
+  pushStatus();
   dlJobs.set('update', { what: 'update', pct: null });
   showProgress();
   const r = await Updates.fetchInstaller({
@@ -639,6 +646,7 @@ async function installUpdate() {
   showProgress();
   updating = false;
   updateTray();
+  pushStatus();
   if (!r.ok) {
     notify(`${PRODUCT}: update`, `Couldn't fetch it here (${r.msg}). The download is opening in your browser.`);
     shell.openExternal(update.download);
@@ -649,15 +657,21 @@ async function installUpdate() {
     const failed = await shell.openPath(r.file);
     if (failed) shell.showItemInFolder(r.file);
   } else {
-    // the one-click installer closes HaloCut, replaces it and starts the new one
-    try { spawn(r.file, ['--force-run'], { detached: true, stdio: 'ignore' }).unref(); setTimeout(() => app.quit(), 800); }
+    // Since 0.2.16 the Windows installer asks who it is for and where it goes, so it is not done in a moment and
+    // the person may still cancel it. HaloCut therefore stays running and lets the installer ask to close it,
+    // rather than quitting itself after a second and leaving nothing behind if the install is called off.
+    notify(`${PRODUCT} ${update.version}`, 'The installer is open. Follow it through, and HaloCut starts again at the end.');
+    try { spawn(r.file, { detached: true, stdio: 'ignore' }).unref(); }
     catch { shell.showItemInFolder(r.file); }
   }
 }
 async function checkUpdates(asked = false) {
   const r = await Updates.check({ repo: updateRepo(), current: app.getVersion() });
   if (r.ok) update = r;
+  updateCheckedAt = Date.now();
+  updateError = r.ok ? '' : r.msg || 'could not check';
   updateTray();
+  pushStatus();
   if (r.ok && r.newer && (asked || config.data.updateToldFor !== r.version)) {
     config.update({ updateToldFor: r.version }); // once per version, unless you ask
     if (Notification.isSupported()) {
@@ -1070,6 +1084,9 @@ function wireIpc() {
   ipcMain.handle('settings:set', (_e, patch) => { config.update(patch); if (patch && patch.appearance) writeTheme(); updateBlocking(); pushStatus(); return config.data; });
   ipcMain.handle('settings:record', () => recordInput());
   ipcMain.handle('settings:checkUpdates', () => checkUpdates(true));
+  ipcMain.handle('settings:installUpdate', () => { installUpdate(); return { ok: true }; });
+  // the release page HaloCut itself found, never an address handed over by the page
+  ipcMain.handle('settings:openUpdatePage', () => { if (update && update.page) shell.openExternal(update.page); return { ok: true }; });
   ipcMain.handle('search:run', (_e, pick) => runSearchPick(pick || {}));
   ipcMain.handle('search:close', () => closeSearch());
   ipcMain.handle('settings:quit', () => app.quit());

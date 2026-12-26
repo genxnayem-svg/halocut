@@ -147,6 +147,11 @@ input[type=range] { width: 180px; accent-color: var(--a2); }
 .btn.primary { background: linear-gradient(90deg, var(--a1), var(--a2)); border: 0; color: #fff; font-weight: 600; box-shadow: 0 6px 18px color-mix(in srgb, var(--a2) 30%, transparent); }
 .actions { display: flex; gap: 8px; margin-top: 14px; }
 
+/* what is new in the release waiting to be installed: the notes as the release lists them, kept short */
+.upd-notes { max-height: 160px; overflow-y: auto; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line);
+  border-radius: 9px; background: rgba(0, 0, 0, .25); color: var(--muted); font-size: 11.5px; line-height: 1.5;
+  white-space: pre-wrap; }
+
 /* ---- tool wheel page ---- */
 .wheel-split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .wheel-side { min-width: 0; }

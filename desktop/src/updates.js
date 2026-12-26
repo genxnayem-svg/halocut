@@ -1,7 +1,8 @@
 // Tells you when a newer HaloCut is out: asks GitHub for the latest release of HaloCut's repository and compares
 // its version with this one. Nothing is downloaded on its own: when you choose Update, HaloCut fetches the installer
-// from the release, checks it against the size and checksum GitHub lists for it, and opens it. The installer quits
-// HaloCut, replaces it and starts the new one (on a Mac it asks for an administrator's password first).
+// from the release, checks it against the size and checksum GitHub lists for it, and opens it. A Mac asks for an
+// administrator's password, then closes HaloCut and starts the new one. On Windows the installer asks who it is for
+// and where it goes, so HaloCut stays running and lets the installer ask to close it.
 // © 2026 Imtayz Nayem
 const fs = require('fs');
 const path = require('path');

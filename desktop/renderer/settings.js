@@ -1202,6 +1202,38 @@
   });
 
   // ------------------------------------------------------------ Setup page + live status
+  // The Updates card: this version, what the last check found, and the one button that installs it.
+  // The same state the menu-bar item uses, so the two can never disagree.
+  function renderUpdate(s) {
+    var u = s.update, box = $('updNote'), notes = $('updNotes'), page = $('updPage');
+    $('updVersion').textContent = s.version || '';
+    // green only when a check actually came back and said this is the newest: a check that failed is not "fine"
+    $('updNow').querySelector('.dot').classList.toggle('on', !u && !s.updateError && !!s.updateChecked);
+    $('updCheck').disabled = !!s.updating;
+    // the progress belongs on the button that was pressed, not on Check now
+    $('updInstall').hidden = !u;
+    $('updInstall').disabled = !!s.updating;
+    $('updInstall').textContent = s.updating ? 'Updating…' : `Update to ${u ? u.version : ''} and restart`;
+    page.hidden = !u || !u.page;
+    notes.hidden = !u || !u.notes;
+    if (u && u.notes) notes.textContent = u.notes;
+    box.hidden = false;
+    box.classList.toggle('bad', !!s.updateError);
+    box.textContent = s.updateError ? `Could not check: ${s.updateError}`
+      : s.updating ? 'Fetching the update. HaloCut closes and starts again by itself; your settings stay.'
+        : u ? `${u.version} is ready.`
+          : s.updateChecked ? `This is the newest version · checked ${when(s.updateChecked)}`
+            : 'Not checked yet.';
+  }
+  // "just now" / "14 minutes ago" / "3 hours ago" — the check runs every six hours, so days never come up
+  function when(at) {
+    var mins = Math.round((Date.now() - at) / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return `${mins} minute${mins === 1 ? '' : 's'} ago`;
+    var hrs = Math.round(mins / 60);
+    return `${hrs} hour${hrs === 1 ? '' : 's'} ago`;
+  }
+
   function renderStatus(s) {
     data.status = s;
     $('stepPerm').classList.toggle('done', s.accessibility || !!s.inputLimited);
@@ -1221,6 +1253,7 @@
           : `Connected · ${c.appVersion}`;
     });
     $('connFront').querySelector('.muted').textContent = s.frontApp || '—';
+    renderUpdate(s);
     const blocked = /(Accessibility|Input Monitoring) is off/.exec(s.inputError || '');
     $('permBanner').hidden = !blocked;
     if (blocked) $('permWhat').textContent = `${blocked[1]} is off for HaloCut`;
@@ -1241,6 +1274,21 @@
     const res = await window.ew.invoke('settings:install');
     toast(res.msg, res.ok);
   });
+  $('updCheck').addEventListener('click', async () => {
+    $('updCheck').disabled = true;
+    $('updCheck').textContent = 'Checking…';
+    const r = await window.ew.invoke('settings:checkUpdates');
+    // the fresh status arrives on its own and redraws the card; this only covers a check that answers nothing
+    $('updCheck').disabled = false;
+    $('updCheck').textContent = 'Check now';
+    if (r && !r.ok) toast(`Could not check: ${r.msg}`, false);
+    else if (r && !r.newer) toast(`This is the newest version (${data.status.version})`, true);
+  });
+  $('updInstall').addEventListener('click', () => {
+    window.ew.invoke('settings:installUpdate');
+    toast('Fetching the update…', true);
+  });
+  $('updPage').addEventListener('click', () => window.ew.invoke('settings:openUpdatePage'));
 
   // ------------------------------------------------------------ Downloads page
   let dls = [];

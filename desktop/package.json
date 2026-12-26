@@ -1,6 +1,6 @@
 {
   "name": "halocut",
-  "version": "0.2.17",
+  "version": "0.2.18",
   "repository": "github:genxnayem-svg/halocut",
   "main": "src/main.js",
   "scripts": {

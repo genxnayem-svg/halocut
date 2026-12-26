@@ -427,6 +427,17 @@
             <div class="conn" id="connFront"><span class="dot on"></span><b>App in front</b><span class="muted"></span></div>
             <p class="note bad" id="inputError" hidden></p>
           </div>
+          <div class="card">
+            <div class="card-head"><div><h2>Updates</h2><p class="muted">Checked when HaloCut starts and every six hours.</p></div></div>
+            <div class="conn" id="updNow"><span class="dot on"></span><b>This version</b><span class="muted" id="updVersion"></span></div>
+            <p class="note" id="updNote" hidden></p>
+            <div id="updNotes" class="upd-notes" hidden></div>
+            <div class="actions">
+              <button class="btn primary" id="updInstall" hidden>Update and restart</button>
+              <button class="btn" id="updCheck">Check now</button>
+              <button class="btn" id="updPage" hidden>What is new</button>
+            </div>
+          </div>
           <div class="card help">
             <h3>Stuck?</h3>
             <p class="muted">If the wheel doesn't open: switch HaloCut off and on again under Accessibility and Input Monitoring, then reopen it from the menu-bar icon.</p>

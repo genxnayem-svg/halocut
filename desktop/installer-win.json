@@ -5,16 +5,20 @@
   "directories": { "output": "../dist" },
   "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/HaloCut.ico" },
   "nsis": {
-    "oneClick": true,
+    "oneClick": false,
     "perMachine": false,
+    "allowElevation": true,
+    "allowToChangeInstallationDirectory": true,
     "artifactName": "HaloCut-Setup-${version}.exe",
     "shortcutName": "HaloCut",
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
+    "menuCategory": false,
     "runAfterFinish": true,
     "deleteAppDataOnUninstall": false,
     "installerIcon": "build/HaloCut.ico",
+    "installerHeaderIcon": "build/HaloCut.ico",
     "uninstallerIcon": "build/HaloCut.ico",
-    "uninstallDisplayName": "HaloCut"
+    "uninstallDisplayName": "HaloCut ${version}"
   }
 }

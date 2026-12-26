@@ -44,10 +44,32 @@ assert.ok(/not available/.test(D.reason('ERROR: [youtube] x: Video unavailable')
 assert.ok(/can't read|isn't one/.test(D.reason('ERROR: Unsupported URL: https://x.y')));
 assert.strictEqual(D.reason('ERROR: [generic] Something odd happened'), 'Something odd happened');
 
-// ffmpeg: HaloCut's own folder first, then the usual places
+// ffmpeg: HaloCut's own folder first, then the usual places. The platform is passed in, so the Mac list and the
+// Windows list are both checked wherever these tests run.
 const has = (list) => (p) => list.includes(p);
-assert.strictEqual(D.findFfmpeg('/h/bin', { PATH: '/usr/bin' }, has(['/opt/homebrew/bin/ffmpeg'])), process.platform === 'win32' ? '' : '/opt/homebrew/bin/ffmpeg');
-assert.strictEqual(D.findFfmpeg('/h/bin', { PATH: '' }, () => false), '');
+const mac = (binDir, env, list) => D.findFfmpeg(binDir, env, has(list), 'darwin');
+const win = (binDir, env, list) => D.findFfmpeg(binDir, env, has(list), 'win32');
+const W = path.win32;
+assert.strictEqual(mac('/h/bin', { PATH: '/usr/bin' }, ['/opt/homebrew/bin/ffmpeg']), '/opt/homebrew/bin/ffmpeg');
+assert.strictEqual(mac('/h/bin', { PATH: '' }, []), '');
+// the one HaloCut fetched itself wins over anything else on the computer
+assert.strictEqual(mac('/h/bin', { PATH: '/usr/bin' }, ['/h/bin/ffmpeg/ffmpeg', '/usr/bin/ffmpeg']), '/h/bin/ffmpeg/ffmpeg');
+assert.strictEqual(win('C:\\b', {}, [W.join('C:\\b', 'ffmpeg', 'ffmpeg.exe')]), W.join('C:\\b', 'ffmpeg', 'ffmpeg.exe'));
+// a PC has none of the Mac places, and ffmpeg is hardly ever on its PATH: winget, Scoop and Chocolatey each hide it
+assert.strictEqual(win('C:\\b', { PATH: '' }, ['/opt/homebrew/bin/ffmpeg']), '', 'the Mac places are not looked at on Windows');
+assert.strictEqual(win('C:\\b', { LOCALAPPDATA: 'C:\\u\\AppData\\Local' }, [W.join('C:\\u\\AppData\\Local', 'Microsoft/WinGet/Links', 'ffmpeg.exe')]),
+  W.join('C:\\u\\AppData\\Local', 'Microsoft/WinGet/Links', 'ffmpeg.exe'), 'winget');
+assert.strictEqual(win('C:\\b', { ProgramData: 'C:\\ProgramData' }, [W.join('C:\\ProgramData', 'chocolatey/bin', 'ffmpeg.exe')]),
+  W.join('C:\\ProgramData', 'chocolatey/bin', 'ffmpeg.exe'), 'chocolatey');
+assert.strictEqual(win('C:\\b', {}, ['C:\\ffmpeg\\bin\\ffmpeg.exe']), 'C:\\ffmpeg\\bin\\ffmpeg.exe', 'the folder people unzip it into');
+// only Windows is fetched for: elsewhere the computer's own ffmpeg is used, and it says so rather than pretending
+assert.ok(D.FFMPEG_ASSET.win32 && !D.FFMPEG_ASSET.darwin && !D.FFMPEG_ASSET.linux);
+assert.ok(D.FFMPEG_WANTED.test('ffmpeg-master-latest-win64-gpl-shared/bin/ffmpeg.exe'));
+assert.ok(D.FFMPEG_WANTED.test('ffmpeg-master-latest-win64-gpl-shared/bin/avcodec-63.dll'));
+assert.ok(D.FFMPEG_WANTED.test('ffmpeg-master-latest-win64-gpl-shared/bin/ffprobe.exe'), 'yt-dlp reaches for ffprobe too');
+for (const skip of ['ffmpeg-master-latest-win64-gpl-shared/bin/ffplay.exe',
+  'ffmpeg-master-latest-win64-gpl-shared/doc/ffmpeg-all.html', 'ffmpeg-master-latest-win64-gpl-shared/LICENSE.txt'])
+  assert.ok(!D.FFMPEG_WANTED.test(skip), `${skip} is not fetched out`);
 
 // where it lands: the picked folder, else beside the open project, else Downloads/HaloCut
 const dl = path.join('/u', 'Downloads');
@@ -68,6 +90,79 @@ assert.strictEqual(D.sumFor('aaa  yt-dlp\nBBB  yt-dlp_macos\nccc  yt-dlp.exe', '
 assert.strictEqual(D.sumFor('aaa  yt-dlp', 'yt-dlp_macos'), '');
 
 (async () => {
+  // ---- ffmpeg out of its zip -------------------------------------------------------------------
+  // Against a zip this test builds and the system zips for real, so the reader is held to the format itself
+  // and not to a picture of it. One packed file, one stored file, and files that must be left behind.
+  {
+    const { execFileSync } = require('child_process');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'halocut-zip-'));
+    const top = 'ffmpeg-master-latest-win64-gpl-shared';
+    fs.mkdirSync(path.join(root, top, 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(root, top, 'doc'), { recursive: true });
+    const exeBody = 'MZ' + 'ffmpeg'.repeat(5000);          // packs down well
+    const dllBody = crypto.randomBytes(40000).toString('binary'); // barely packs at all: often stored as it is
+    fs.writeFileSync(path.join(root, top, 'bin/ffmpeg.exe'), exeBody, 'binary');
+    fs.writeFileSync(path.join(root, top, 'bin/avcodec-63.dll'), dllBody, 'binary');
+    fs.writeFileSync(path.join(root, top, 'bin/ffplay.exe'), 'not wanted');
+    fs.writeFileSync(path.join(root, top, 'doc/ffmpeg-all.html'), '<html>not wanted</html>');
+    const zipPath = path.join(root, 'ff.zip');
+    execFileSync('zip', ['-qry', zipPath, top], { cwd: root });
+
+    const fd = fs.openSync(zipPath, 'r');
+    const all = D.zipList(fd, fs.statSync(zipPath).size);
+    assert.ok(all.length >= 4, 'every entry is listed');
+    const wanted = all.filter((e) => D.FFMPEG_WANTED.test(e.name));
+    assert.deepStrictEqual(wanted.map((e) => path.basename(e.name)).sort(), ['avcodec-63.dll', 'ffmpeg.exe']);
+    const out = path.join(root, 'out');
+    fs.mkdirSync(out);
+    for (const e of wanted) D.zipOut(fd, e, path.join(out, path.basename(e.name)));
+    fs.closeSync(fd);
+    assert.strictEqual(fs.readFileSync(path.join(out, 'ffmpeg.exe'), 'binary'), exeBody, 'the packed one comes back byte for byte');
+    assert.strictEqual(fs.readFileSync(path.join(out, 'avcodec-63.dll'), 'binary'), dllBody, 'and the stored one too');
+    assert.deepStrictEqual(fs.readdirSync(out).sort(), ['avcodec-63.dll', 'ffmpeg.exe'], 'and nothing else was taken out');
+
+    // the whole fetch: checksum checked, zip opened, ffmpeg kept, the zip cleared away
+    const zipBytes = fs.readFileSync(zipPath);
+    const sum = crypto.createHash('sha256').update(zipBytes).digest('hex');
+    const asset = D.FFMPEG_ASSET.win32;
+    const answer = (body) => ({ ok: true, status: 200, headers: { get: () => String(body.length) },
+      body: (async function* () { yield body.subarray(0, 10); yield body.subarray(10); })(),
+      arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.length) });
+    const serve = (sums) => async (url) => (url.endsWith('.sha256') ? answer(Buffer.from(sums)) : answer(zipBytes));
+
+    const binDir = path.join(root, 'bin');
+    const seenPct = [];
+    const got = await D.ensureFfmpeg(binDir, { platform: 'win32', fetchImpl: serve(`${sum}  ${asset}\n`), onProgress: (p) => seenPct.push(p) });
+    assert.strictEqual(got, path.join(binDir, 'ffmpeg', 'ffmpeg.exe'));
+    assert.strictEqual(fs.readFileSync(got, 'binary'), exeBody);
+    assert.ok(fs.existsSync(path.join(binDir, 'ffmpeg', 'avcodec-63.dll')), 'the library it loads came too');
+    assert.ok(seenPct.length && seenPct[seenPct.length - 1] === 100, 'the progress ends at 100');
+    assert.deepStrictEqual(fs.readdirSync(binDir).filter((f) => f.endsWith('.part')), [], 'the zip is not left behind');
+    // the second time it is already there: nothing is fetched at all
+    const again = await D.ensureFfmpeg(binDir, { platform: 'win32', fetchImpl: () => { throw new Error('should not fetch twice'); } });
+    assert.strictEqual(again, got);
+
+    // Stop reaches it: the fetch gives up between chunks and keeps nothing
+  {
+    const stop = new AbortController();
+    const slow = () => async () => ({ ok: true, status: 200, headers: { get: () => String(zipBytes.length) },
+      body: (async function* () { yield zipBytes.subarray(0, 10); stop.abort(); yield zipBytes.subarray(10); })() });
+    const dir3 = path.join(root, 'bin3');
+    await assert.rejects(D.ensureFfmpeg(dir3, { platform: 'win32', fetchImpl: slow(), signal: stop.signal }), /stopped/);
+    assert.ok(!fs.existsSync(path.join(dir3, 'ffmpeg', 'ffmpeg.exe')), 'a stopped fetch leaves no ffmpeg');
+    assert.deepStrictEqual(fs.existsSync(dir3) ? fs.readdirSync(dir3).filter((f) => f.endsWith('.part')) : [], [], 'nor a half-fetched zip');
+  }
+
+  // a checksum that does not match keeps nothing
+    const other = path.join(root, 'bin2');
+    await assert.rejects(D.ensureFfmpeg(other, { platform: 'win32', fetchImpl: serve(`${'0'.repeat(64)}  ${asset}\n`) }), /checksum/);
+    assert.ok(!fs.existsSync(path.join(other, 'ffmpeg', 'ffmpeg.exe')), 'and no ffmpeg is left');
+    assert.deepStrictEqual(fs.existsSync(other) ? fs.readdirSync(other).filter((f) => f.endsWith('.part')) : [], [], 'nor the half-checked zip');
+    // and a computer HaloCut does not fetch for says so plainly
+    await assert.rejects(D.ensureFfmpeg(other, { platform: 'darwin' }), /Windows only/);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+
   // the tool is kept only when it matches the release's checksum
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'halocut-dl-'));
   const body = Buffer.from('#!/bin/sh\necho tool\n'), sum = crypto.createHash('sha256').update(body).digest('hex');
@@ -100,6 +195,22 @@ assert.strictEqual(D.sumFor('aaa  yt-dlp', 'yt-dlp_macos'), '');
   assert.ok(/needs ffmpeg/.test(r.msg), 'without ffmpeg the reason is said');
   r = await D.run({ tool: 't', kind: 'video', link: 'https://youtu.be/1', dir, ffmpeg: '/ff', spawnImpl: fake([], 1, noFmt) });
   assert.ok(/no file of that kind/.test(r.msg));
+
+  // the tool is there but will not start: the usual Windows reason is said, and what is left of it is dropped
+  // so the next link fetches a fresh one rather than failing the same way for ever
+  const toolPath = path.join(dir, 'yt-dlp-stand-in');
+  fs.writeFileSync(toolPath, 'x');
+  const wontStart = () => { const p = new EventEmitter(); p.stdout = new EventEmitter(); p.stderr = new EventEmitter();
+    setImmediate(() => { const e = new Error('spawn yt-dlp ENOENT'); e.code = 'ENOENT'; p.emit('error', e); }); return p; };
+  r = await D.run({ tool: toolPath, kind: 'video', link: 'https://youtu.be/1', dir, ffmpeg: '', spawnImpl: wontStart });
+  assert.ok(!r.ok && /would not start/.test(r.msg), r.msg);
+  assert.ok(!/ENOENT/.test(r.msg), 'and not in the words the system used');
+  assert.ok(!fs.existsSync(toolPath), 'the tool that would not start is dropped');
+  // any other reason is passed on as it came
+  const odd = () => { const p = new EventEmitter(); p.stdout = new EventEmitter(); p.stderr = new EventEmitter();
+    setImmediate(() => p.emit('error', new Error('something else entirely'))); return p; };
+  r = await D.run({ tool: 't', kind: 'video', link: 'https://youtu.be/1', dir, ffmpeg: '', spawnImpl: odd });
+  assert.strictEqual(r.msg, 'something else entirely');
   fs.rmSync(dir, { recursive: true, force: true });
   console.log('downloader ok');
 })().catch((e) => { console.error(e); process.exit(1); });

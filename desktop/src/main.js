@@ -790,14 +790,29 @@ async function startDownload(kind, link) {
   showProgress();
   const entry = dlList.start(kind, link, site);
   let cancelled = false, cancelRun = null;
-  dlCancel.set(entry.id, () => { cancelled = true; if (cancelRun) cancelRun(); });
+  // Stop reaches the ffmpeg fetch as well as the download itself: without this, pressing it during a 90 MB
+  // fetch would look like nothing happened until the fetch finished on its own.
+  const stopFetch = new AbortController();
+  dlCancel.set(entry.id, () => { cancelled = true; stopFetch.abort(); if (cancelRun) cancelRun(); });
   tellDownloads();
   // the rest goes on while you edit; the notification says how it went
   (async () => {
     let r;
     try {
       const tool = await Downloader.ensureTool(binDir);
-      const ffmpeg = Downloader.findFfmpeg(binDir);
+      let ffmpeg = Downloader.findFfmpeg(binDir);
+      // Windows ships no ffmpeg, and YouTube hands the picture and the sound over separately, so without one
+      // nothing from there can be saved whole. Fetch it once, here, where the progress is in plain sight.
+      // If it cannot be fetched the download still goes ahead with whatever it can manage on its own.
+      if (!ffmpeg && !cancelled && Downloader.FFMPEG_ASSET[process.platform]) {
+        // on the dock as well as in the list, the same as the download's own progress
+        const tell = (pct, msg) => { const j = dlJobs.get(key); if (j) j.pct = pct; entry.pct = pct;
+          dlList.set(entry.id, { pct, msg }); showProgress(); tellDownloads(true); };
+        tell(null, 'Getting ffmpeg · one time, about 90 MB');
+        ffmpeg = await Downloader.ensureFfmpeg(binDir, { signal: stopFetch.signal, onProgress: (pct) => tell(pct, `Getting ffmpeg · one time, ${pct}%`) })
+          .catch((e) => { console.warn(`ffmpeg could not be fetched: ${e.message}`); return ''; });
+        tell(null, '');
+      }
       // beside the project that is open in Premiere, unless a folder was picked (or no saved project is open)
       let projectPath = '';
       if (!set.dir && bridge.isConnected('PPRO')) {

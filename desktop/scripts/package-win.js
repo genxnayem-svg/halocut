@@ -61,7 +61,8 @@ function makeIcon() {
   const zip = path.join(root, '../dist', `HaloCut-${pkg.version}-win-x64.zip`);
   fs.rmSync(zip, { force: true });
   execFileSync('zip', ['-qry', zip, path.basename(dir)], { cwd: path.dirname(dir) });
-  // the installer: one click, for the person installing (no administrator), Start menu and desktop shortcuts
+  // the installer: the usual Windows pages — who it is for, where it goes, then shortcuts and finish.
+  // Just you needs no administrator; everyone on this PC asks Windows for permission at that point.
   const dist = path.join(root, '../dist');
   execFileSync(path.join(root, 'node_modules/.bin/electron-builder'),
     ['--win', 'nsis', '--x64', '--prepackaged', dir, '--config', 'installer-win.json', '--publish', 'never'], { cwd: root, stdio: 'inherit' });
